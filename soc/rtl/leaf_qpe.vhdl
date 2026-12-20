@@ -53,14 +53,14 @@ architecture rtl of leaf_qpe is
     signal csr_wdata : std_logic_vector(XLEN-1 downto 0);
     signal csr_we    : std_logic;
 
-    signal wgen_ftw   : std_logic_vector(31 downto 0);
-    signal wgen_pow   : std_logic_vector(31 downto 0);
-    signal wgen_amp   : std_logic_vector(15 downto 0);
-    signal wgen_env   : std_logic_vector(31 downto 0);
-    signal wgen_drag  : std_logic_vector(15 downto 0);
-    signal wgen_valid : std_logic;
-    signal wgen_delay : std_logic_vector(23 downto 0);
-    signal wgen_ready : std_logic;
+    signal qpe_ftw   : std_logic_vector(31 downto 0);
+    signal qpe_pow   : std_logic_vector(31 downto 0);
+    signal qpe_amp   : std_logic_vector(15 downto 0);
+    signal qpe_env   : std_logic_vector(31 downto 0);
+    signal qpe_drag  : std_logic_vector(15 downto 0);
+    signal qpe_valid : std_logic;
+    signal qpe_delay : std_logic_vector(23 downto 0);
+    signal qpe_ready : std_logic;
 
     signal rf_wr_en   : std_logic;
     signal rf_wr_addr : std_logic_vector(4 downto 0);
@@ -112,27 +112,27 @@ begin
         rf_we_i      => rf_wr_en,
         rf_wr_addr_i => rf_wr_addr,
         rf_wr_data_i => rf_wr_data,
-        ftw_o        => wgen_ftw,
-        pow_o        => wgen_pow,
-        amp_o        => wgen_amp,
-        env_o        => wgen_env,
-        drag_o       => wgen_drag,
-        valid_o      => wgen_valid,
-        delay_o      => wgen_delay,
-        ready_i      => wgen_ready
+        ftw_o        => qpe_ftw,
+        pow_o        => qpe_pow,
+        amp_o        => qpe_amp,
+        env_o        => qpe_env,
+        drag_o       => qpe_drag,
+        valid_o      => qpe_valid,
+        delay_o      => qpe_delay,
+        ready_i      => qpe_ready
     );
 
-    u_wgen: entity work.sig_gen port map (
+    u_qpe: entity work.sig_gen port map (
         clk_i    => clk_i,
         rst_i    => rst_i,
-        ftw_i    => wgen_ftw,
-        pow_i    => wgen_pow,
-        amp_i    => wgen_amp,
-        env_i    => wgen_env,
-        drag_i   => wgen_drag,
-        valid_i  => wgen_valid,
-        delay_i  => wgen_delay,
-        ready_o  => wgen_ready,
+        ftw_i    => qpe_ftw,
+        pow_i    => qpe_pow,
+        amp_i    => qpe_amp,
+        env_i    => qpe_env,
+        drag_i   => qpe_drag,
+        valid_i  => qpe_valid,
+        delay_i  => qpe_delay,
+        ready_o  => qpe_ready,
         sig_i_o  => sig_i_o,
         sig_q_o  => sig_q_o,
         active_o => active_o

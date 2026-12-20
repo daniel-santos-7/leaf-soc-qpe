@@ -12,7 +12,7 @@ entity leaf_soc_tb is
         SKIP_UART_LOAD : boolean := false;
         RUN_CYCLES     : natural := 500000;
         SAMPLES_FILE   : string := "";
-        WGEN_IF_COP    : boolean := true;
+        QPE_IF_COP     : boolean := true;
         DBG_TEST       : boolean := false;
         ROLE_TEST      : boolean := false;
         BOOT_RAM0      : boolean := false;
@@ -83,7 +83,7 @@ architecture tb of leaf_soc_tb is
 begin
 
     uut: leaf_soc generic map (
-        WGEN_IF_COP => WGEN_IF_COP,
+        QPE_IF_COP  => QPE_IF_COP,
         RAM0_EN     => RAM0_EN,
         RAM1_EN     => RAM1_EN
     ) port map (

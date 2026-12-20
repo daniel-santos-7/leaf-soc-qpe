@@ -42,7 +42,7 @@ To build and simulate the project, ensure the following tools are installed:
 |----------|---------|-------------|
 | `PROGRAM` | `sw/asm/hello-world/hello-world.bin` | `.bin` to run; also names the waveform and CSV outputs |
 | `RUN_CYCLES` | `500000` | Simulated cycles after load; CoreMark needs tens of millions |
-| `WGEN_IF` | `COP` | `COP` or `MMIO` — see [Pulse Generator](qpe.md) |
+| `QPE_IF` | `COP` | `COP` or `MMIO` — see [Pulse Generator](qpe.md) |
 | `RAM` | `BEHAV` | `BEHAV`, `MACRO` or `TECH` — see [Memory](memory.md#macro-based-ram) |
 | `TECH_DIR` | `tech` | Directory with the technology sources for `RAM=TECH` |
 | `WAVEFORM` | *(none)* | `ghw` or `fst`; written to `waves/<program>.<ext>` |
@@ -61,7 +61,7 @@ To build and simulate the project, ensure the following tools are installed:
 
 ```bash
 make -C ips/cpu/verif/tests compare                       # CPU differential suite (needs Spike)
-make -C ips/wgen run                                      # pulse generator IP testbench
+make -C ips/qpe run                                       # pulse generator IP testbench
 make -C sw run-quick                                      # build CoreMark + simulate, log to sw/logs/
 make -C sw upload BIN=./c/hello_world/hello_world.bin PORT=/dev/ttyUSB0
 make rtl-tar                                              # synthesisable sources in dist/leaf_soc_rtl.tar
@@ -77,4 +77,4 @@ ghdl -a $(cat files.f) && ghdl --synth --out=none leaf_soc
 
 `make rtl-tar RAM=TECH` builds `dist/leaf_soc_tech_rtl.tar` with the technology files listed in `TECH_DIR/syn.f` and the top `leaf_soc_tech`; it follows the technology's licence terms, not this repository's.
 
-`make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `WGEN_IF`, `RAM`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3).
+`make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3).

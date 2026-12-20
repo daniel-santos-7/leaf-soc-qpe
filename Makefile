@@ -13,8 +13,8 @@ CPU_RTL  = $(wildcard ./ips/cpu/rtl/*.vhdl)
 CPU_TBS  = $(wildcard ./ips/cpu/tbs/*.vhdl)
 UART_RTL = $(wildcard ./ips/uart/rtl/*.vhdl)
 UART_TBS = $(wildcard ./ips/uart/tbs/*.vhdl)
-WGEN_RTL = $(wildcard ./ips/wgen/rtl/*.vhd)
-WGEN_TBS = $(wildcard ./ips/wgen/tbs/*.vhd)
+QPE_RTL  = $(wildcard ./ips/qpe/rtl/*.vhd)
+QPE_TBS  = $(wildcard ./ips/qpe/tbs/*.vhd)
 GPIO_RTL = $(wildcard ./ips/gpio/rtl/*.vhd)
 SPI_RTL  = $(wildcard ./ips/spi/rtl/*.vhdl)
 SOC_RTL  = $(wildcard ./soc/rtl/*.vhdl)
@@ -22,8 +22,8 @@ SOC_TBS  = $(wildcard ./soc/tbs/*.vhdl)
 TECH_DIR ?= ./tech
 TECH_SRC = $(wildcard $(TECH_DIR)/*.vhdl)
 
-RTL_SRC  = $(CPU_RTL) $(UART_RTL) $(WGEN_RTL) $(GPIO_RTL) $(SPI_RTL) $(SOC_RTL)
-TBS_SRC  = $(UART_TBS) $(WGEN_TBS) $(SOC_TBS) $(TECH_SRC)
+RTL_SRC  = $(CPU_RTL) $(UART_RTL) $(QPE_RTL) $(GPIO_RTL) $(SPI_RTL) $(SOC_RTL)
+TBS_SRC  = $(UART_TBS) $(QPE_TBS) $(SOC_TBS) $(TECH_SRC)
 
 RTL_TECH  = $(if $(filter TECH,$(RAM)),$(addprefix $(TECH_DIR)/,$(shell cat $(TECH_DIR)/syn.f 2>/dev/null)))
 RTL_TOP  ?= $(if $(filter TECH,$(RAM)),leaf_soc_tech,leaf_soc)
@@ -33,7 +33,7 @@ RTL_FILES = $(patsubst ./%,%,$(RTL_SRC) $(RTL_TECH))
 
 AREA_DIR   = $(WORKDIR)/area
 AREA_DEPTH ?= 3
-AREA_COP   = $(if $(filter MMIO,$(WGEN_IF)),false,true)
+AREA_COP   = $(if $(filter MMIO,$(QPE_IF)),false,true)
 AREA_RAM0  = $(if $(filter 0,$(RAM0)),false,true)
 AREA_RAM1  = $(if $(filter 0,$(RAM1)),false,$(if $(filter 1,$(RAM1)),true,$(if $(filter TECH,$(RAM)),true,false)))
 
@@ -49,8 +49,12 @@ endif
 PROGRAM       ?= sw/asm/hello-world/hello-world.bin
 RAM_INIT_FILE = $(if $(filter 1,$(BOOT_RAM0)),,$(PROGRAM))
 RUN_CYCLES    ?= 500000
-WGEN_IF       ?= COP
+QPE_IF        ?= COP
 RAM           ?= BEHAV
+
+ifneq ($(origin WGEN_IF),undefined)
+$(error WGEN_IF was renamed to QPE_IF)
+endif
 
 ifeq ($(RAM),BEHAV)
 TOP_UNIT = leaf_soc_tb_sim
@@ -90,7 +94,7 @@ GHDLXOPTS += --fst=$(WAVESDIR)/$(FST_WAVEFORM)
 endif
 
 GHDLXOPTS += $(if $(filter 1,$(SAMPLES)),-gSAMPLES_FILE=$(WAVESDIR)/$(SAMPLES_CSV),)
-GHDLXOPTS += $(if $(filter MMIO,$(WGEN_IF)),-gWGEN_IF_COP=false,)
+GHDLXOPTS += $(if $(filter MMIO,$(QPE_IF)),-gQPE_IF_COP=false,)
 GHDLXOPTS += $(if $(filter 1,$(DBG)),-gDBG_TEST=true,)
 GHDLXOPTS += $(if $(filter 1,$(ROLE)),-gROLE_TEST=true,)
 GHDLXOPTS += $(if $(filter 1,$(BOOT_RAM0)),-gBOOT_RAM0=true,)
@@ -171,10 +175,10 @@ area:
 	done
 	@$(GHDL) -a --workdir=$(AREA_DIR) $$(cat $(AREA_DIR)/order.txt)
 	@printf '%s\n' \
-	    "ghdl --workdir=$(AREA_DIR) -gWGEN_IF_COP=$(AREA_COP) -gRAM0_EN=$(AREA_RAM0) -gRAM1_EN=$(AREA_RAM1) $(RTL_TOP)" \
+	    "ghdl --workdir=$(AREA_DIR) -gQPE_IF_COP=$(AREA_COP) -gRAM0_EN=$(AREA_RAM0) -gRAM1_EN=$(AREA_RAM1) $(RTL_TOP)" \
 	    'hierarchy -top leaf_soc' 'synth -top leaf_soc' 'abc -g cmos2' 'opt_clean' 'stat' > $(AREA_DIR)/area.ys
 	@yosys -m ghdl -q -l $(AREA_DIR)/area.log $(AREA_DIR)/area.ys > /dev/null 2>&1 || { tail -20 $(AREA_DIR)/area.log; exit 1; }
-	@echo "$(RTL_TOP), WGEN_IF_COP=$(AREA_COP), RAM0_EN=$(AREA_RAM0), RAM1_EN=$(AREA_RAM1)"
+	@echo "$(RTL_TOP), QPE_IF_COP=$(AREA_COP), RAM0_EN=$(AREA_RAM0), RAM1_EN=$(AREA_RAM1)"
 	@python3 scripts/area_report.py $(AREA_DIR)/area.log --depth $(AREA_DEPTH)
 
 clean:

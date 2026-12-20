@@ -6,8 +6,8 @@
 	path = ips/uart
 	url = git@github.com:daniel-santos-7/wb-uart.git
 	branch = develop
-[submodule "ips/wgen"]
-	path = ips/wgen
+[submodule "ips/qpe"]
+	path = ips/qpe
 	url = https://github.com/daniel-santos-7/dds-sig-gen
 	branch = develop
 [submodule "ips/gpio"]

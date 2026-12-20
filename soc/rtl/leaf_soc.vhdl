@@ -11,7 +11,7 @@ use work.leaf_soc_pkg.all;
 
 entity leaf_soc is
     generic (
-        WGEN_IF_COP : boolean := true;
+        QPE_IF_COP  : boolean := true;
         RAM0_EN     : boolean := true;
         RAM1_EN     : boolean := false
     );
@@ -213,7 +213,7 @@ begin
         cpu_rst_o => soc_cpu_rst
     );
 
-    cop_qpe_gen: if WGEN_IF_COP generate
+    cop_qpe_gen: if QPE_IF_COP generate
         soc_cpu: entity work.leaf_qpe generic map (
             RESET_ADDR => ROM_BASE_ADDR
         ) port map (
@@ -250,7 +250,7 @@ begin
         soc_io1_dat   <= (others => '0');
     end generate;
 
-    mmio_qpe_gen: if not WGEN_IF_COP generate
+    mmio_qpe_gen: if not QPE_IF_COP generate
         soc_cpu: entity work.leaf generic map (
             RESET_ADDR => ROM_BASE_ADDR
         ) port map (
