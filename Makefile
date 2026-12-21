@@ -17,12 +17,13 @@ QPE_RTL  = $(wildcard ./ips/qpe/rtl/*.vhd)
 QPE_TBS  = $(wildcard ./ips/qpe/tbs/*.vhd)
 GPIO_RTL = $(wildcard ./ips/gpio/rtl/*.vhd)
 SPI_RTL  = $(wildcard ./ips/spi/rtl/*.vhdl)
+CPU_QPE_RTL = $(wildcard ./cpu/rtl/*.vhdl)
 SOC_RTL  = $(wildcard ./soc/rtl/*.vhdl)
 SOC_TBS  = $(wildcard ./soc/tbs/*.vhdl)
 TECH_DIR ?= ./tech
 TECH_SRC = $(wildcard $(TECH_DIR)/*.vhdl)
 
-RTL_SRC  = $(CPU_RTL) $(UART_RTL) $(QPE_RTL) $(GPIO_RTL) $(SPI_RTL) $(SOC_RTL)
+RTL_SRC  = $(CPU_RTL) $(UART_RTL) $(QPE_RTL) $(GPIO_RTL) $(SPI_RTL) $(CPU_QPE_RTL) $(SOC_RTL)
 TBS_SRC  = $(UART_TBS) $(QPE_TBS) $(SOC_TBS) $(TECH_SRC)
 
 RTL_TECH  = $(if $(filter TECH,$(RAM)),$(addprefix $(TECH_DIR)/,$(shell cat $(TECH_DIR)/syn.f 2>/dev/null)))

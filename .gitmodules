@@ -1,7 +1,7 @@
 [submodule "ips/cpu"]
 	path = ips/cpu
 	url = git@github.com:daniel-santos-7/leaf.git
-	branch = feature/rf-snoop
+	branch = main
 [submodule "ips/uart"]
 	path = ips/uart
 	url = git@github.com:daniel-santos-7/wb-uart.git

@@ -66,16 +66,36 @@ architecture rtl of leaf_qpe is
     signal rf_wr_addr : std_logic_vector(4 downto 0);
     signal rf_wr_data : std_logic_vector(XLEN-1 downto 0);
 
+    signal cycle   : std_logic_vector(63 downto 0);
+    signal timer   : std_logic_vector(63 downto 0);
+    signal instret : std_logic_vector(63 downto 0);
+    signal retire  : std_logic;
+
 begin
 
-    u_cpu: entity work.leaf generic map (
-        RESET_ADDR => RESET_ADDR
+    u_counters: entity work.counters port map (
+        clk_i     => clk_i,
+        reset_i   => rst_i,
+        retire_i  => retire,
+        cycle_o   => cycle,
+        timer_o   => timer,
+        instret_o => instret
+    );
+
+    u_cpu: entity work.qpe_core generic map (
+        RESET_ADDR    => RESET_ADDR,
+        CSRS_MHART_ID => (others => '0'),
+        REG_FILE_SIZE => 32
     ) port map (
         clk_i        => clk_i,
-        rst_i        => rst_i,
+        reset_i      => rst_i,
         ex_irq_i     => ex_irq_i,
         sw_irq_i     => sw_irq_i,
         tm_irq_i     => tm_irq_i,
+        cycle_i      => cycle,
+        timer_i      => timer,
+        instret_i    => instret,
+        retire_o     => retire,
         cop_dat_i    => csr_rdata,
         cop_adr_o    => csr_addr,
         cop_dat_o    => csr_wdata,
