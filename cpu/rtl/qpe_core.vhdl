@@ -1,7 +1,7 @@
 ----------------------------------------------------------------------
 -- Leaf project
 -- developed by: Daniel Santos
--- module: pipeline core with the register file write snoop
+-- module: pipeline core with the QPE CSRs
 -- 2026
 ----------------------------------------------------------------------
 
@@ -27,14 +27,14 @@ entity qpe_core is
         instret_i    : in  std_logic_vector(63 downto 0);
         retire_o     : out std_logic;
 
-        cop_dat_i    : in  std_logic_vector(XLEN-1 downto 0) := (others => '0');
-        cop_adr_o    : out std_logic_vector(5      downto 0);
-        cop_dat_o    : out std_logic_vector(XLEN-1 downto 0);
-        cop_we_o     : out std_logic;
-
-        rf_wr_en_o   : out std_logic;
-        rf_wr_addr_o : out std_logic_vector(4      downto 0);
-        rf_wr_data_o : out std_logic_vector(XLEN-1 downto 0);
+        qpe_ftw_o    : out std_logic_vector(31 downto 0);
+        qpe_pow_o    : out std_logic_vector(31 downto 0);
+        qpe_amp_o    : out std_logic_vector(15 downto 0);
+        qpe_drag_o   : out std_logic_vector(15 downto 0);
+        qpe_env_o    : out std_logic_vector(31 downto 0);
+        qpe_delay_o  : out std_logic_vector(23 downto 0);
+        qpe_valid_o  : out std_logic;
+        qpe_ready_i  : in  std_logic;
 
         inst_cyc_o   : out std_logic;
         inst_stb_o   : out std_logic;
@@ -100,13 +100,13 @@ architecture rtl of qpe_core is
     signal id_stage_opd_pass    : std_logic_vector(1  downto 0);
     signal id_stage_pc_full     : std_logic_vector(XLEN-1 downto 0);
     signal id_stage_retire      : std_logic;
-    signal id_stage_cop_adr     : std_logic_vector(5      downto 0);
-    signal id_stage_cop_dat     : std_logic_vector(XLEN-1 downto 0);
-    signal id_stage_cop_we      : std_logic;
-
-    signal id_stage_rf_wr_en    : std_logic;
-    signal id_stage_rf_wr_addr  : std_logic_vector(4      downto 0);
-    signal id_stage_rf_wr_data  : std_logic_vector(XLEN-1 downto 0);
+    signal id_stage_qpe_ftw     : std_logic_vector(31 downto 0);
+    signal id_stage_qpe_pow     : std_logic_vector(31 downto 0);
+    signal id_stage_qpe_amp     : std_logic_vector(15 downto 0);
+    signal id_stage_qpe_drag    : std_logic_vector(15 downto 0);
+    signal id_stage_qpe_env     : std_logic_vector(31 downto 0);
+    signal id_stage_qpe_delay   : std_logic_vector(23 downto 0);
+    signal id_stage_qpe_valid   : std_logic;
 
     signal ex_block_ready      : std_logic;
     -- The redirect: if_stage refetches from it, id_stage squashes on it.
@@ -185,13 +185,14 @@ begin
         fault_i       => if_stage_inst_err,
         valid_i       => if_stage_valid,
         stale_i       => if_stage_stale,
-        cop_dat_i     => cop_dat_i,
-        cop_adr_o     => id_stage_cop_adr,
-        cop_dat_o     => id_stage_cop_dat,
-        cop_we_o      => id_stage_cop_we,
-        rf_wr_en_o    => id_stage_rf_wr_en,
-        rf_wr_addr_o  => id_stage_rf_wr_addr,
-        rf_wr_data_o  => id_stage_rf_wr_data,
+        qpe_ftw_o     => id_stage_qpe_ftw,
+        qpe_pow_o     => id_stage_qpe_pow,
+        qpe_amp_o     => id_stage_qpe_amp,
+        qpe_drag_o    => id_stage_qpe_drag,
+        qpe_env_o     => id_stage_qpe_env,
+        qpe_delay_o   => id_stage_qpe_delay,
+        qpe_valid_o   => id_stage_qpe_valid,
+        qpe_ready_i   => qpe_ready_i,
         flush_i       => ex_block_taken,
         ready_i       => ex_block_ready,
         ready_o       => id_stage_ready,
@@ -282,13 +283,13 @@ begin
 
     retire_o     <= ex_block_retire;
 
-    cop_adr_o    <= id_stage_cop_adr;
-    cop_dat_o    <= id_stage_cop_dat;
-    cop_we_o     <= id_stage_cop_we;
-
-    rf_wr_en_o   <= id_stage_rf_wr_en;
-    rf_wr_addr_o <= id_stage_rf_wr_addr;
-    rf_wr_data_o <= id_stage_rf_wr_data;
+    qpe_ftw_o    <= id_stage_qpe_ftw;
+    qpe_pow_o    <= id_stage_qpe_pow;
+    qpe_amp_o    <= id_stage_qpe_amp;
+    qpe_drag_o   <= id_stage_qpe_drag;
+    qpe_env_o    <= id_stage_qpe_env;
+    qpe_delay_o  <= id_stage_qpe_delay;
+    qpe_valid_o  <= id_stage_qpe_valid;
 
     inst_cyc_o   <= if_stage_inst_cyc;
     inst_stb_o   <= if_stage_inst_stb;

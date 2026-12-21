@@ -1,7 +1,7 @@
 ----------------------------------------------------------------------
 -- Leaf project
 -- developed by: Daniel Santos
--- module: instruction decode stage with the register file write snoop
+-- module: instruction decode stage with the QPE CSRs
 -- 2026
 ----------------------------------------------------------------------
 
@@ -76,14 +76,14 @@ entity qpe_id_stage is
         pc_full_o     : out std_logic_vector(XLEN-1 downto 0);
         retire_o      : out std_logic;
 
-        cop_dat_i     : in  std_logic_vector(XLEN-1 downto 0) := (others => '0');
-        cop_adr_o     : out std_logic_vector(5      downto 0);
-        cop_dat_o     : out std_logic_vector(XLEN-1 downto 0);
-        cop_we_o      : out std_logic;
-
-        rf_wr_en_o    : out std_logic;
-        rf_wr_addr_o  : out std_logic_vector(4      downto 0);
-        rf_wr_data_o  : out std_logic_vector(XLEN-1 downto 0)
+        qpe_ftw_o     : out std_logic_vector(31 downto 0);
+        qpe_pow_o     : out std_logic_vector(31 downto 0);
+        qpe_amp_o     : out std_logic_vector(15 downto 0);
+        qpe_drag_o    : out std_logic_vector(15 downto 0);
+        qpe_env_o     : out std_logic_vector(31 downto 0);
+        qpe_delay_o   : out std_logic_vector(23 downto 0);
+        qpe_valid_o   : out std_logic;
+        qpe_ready_i   : in  std_logic
     );
 end entity qpe_id_stage;
 
@@ -122,6 +122,9 @@ architecture rtl of qpe_id_stage is
     signal csrs_cop_adr     : std_logic_vector(5      downto 0);
     signal csrs_cop_dat     : std_logic_vector(XLEN-1 downto 0);
     signal csrs_cop_we      : std_logic;
+
+    signal qpe_csrs_rdata   : std_logic_vector(XLEN-1 downto 0);
+    signal rf_wr_data       : std_logic_vector(XLEN-1 downto 0);
 
     -- main_ctrl's trap half, plus the pipeline advance a parked wfi holds
     signal main_ctrl_pipe_en     : std_logic;
@@ -214,7 +217,7 @@ begin
         cycle_i       => cycle_i,
         timer_i       => timer_i,
         instret_i     => instret_i,
-        cop_dat_i     => cop_dat_i,
+        cop_dat_i     => qpe_csrs_rdata,
         cop_adr_o     => csrs_cop_adr,
         cop_dat_o     => csrs_cop_dat,
         cop_we_o      => csrs_cop_we,
@@ -227,6 +230,26 @@ begin
         mtvec_reg_o   => csrs_mtvec_reg,
         csrrd_data_o  => csrs_csrrd_data,
         pc_o          => csrs_pc
+    );
+
+    id_stage_qpe_csrs: entity work.qpe_csrs port map (
+        clk_i        => clk_i,
+        rst_i        => reset_i,
+        addr_i       => csrs_cop_adr,
+        wdata_i      => csrs_cop_dat,
+        we_i         => csrs_cop_we,
+        rdata_o      => qpe_csrs_rdata,
+        rf_we_i      => regwr_en_i,
+        rf_wr_addr_i => main_ctrl_regwr_addr,
+        rf_wr_data_i => rf_wr_data,
+        ftw_o        => qpe_ftw_o,
+        pow_o        => qpe_pow_o,
+        amp_o        => qpe_amp_o,
+        drag_o       => qpe_drag_o,
+        env_o        => qpe_env_o,
+        delay_o      => qpe_delay_o,
+        valid_o      => qpe_valid_o,
+        ready_i      => qpe_ready_i
     );
 
     ready_o       <= main_ctrl_pipe_en;
@@ -257,21 +280,14 @@ begin
     pc_full_o     <= csrs_pc;
     retire_o      <= main_ctrl_retire;
 
-    cop_adr_o     <= csrs_cop_adr;
-    cop_dat_o     <= csrs_cop_dat;
-    cop_we_o      <= csrs_cop_we;
-
-    rf_wr_en_o    <= regwr_en_i;
-    rf_wr_addr_o  <= main_ctrl_regwr_addr;
-
     rf_wr_data_mux: process(main_ctrl_regwr_sel, exec_res_i, dmld_data_i, pc_next_i, csrs_csrrd_data)
     begin
         case main_ctrl_regwr_sel is
-            when b"00"  => rf_wr_data_o <= exec_res_i;
-            when b"01"  => rf_wr_data_o <= dmld_data_i;
-            when b"10"  => rf_wr_data_o <= pc_next_i;
-            when b"11"  => rf_wr_data_o <= csrs_csrrd_data;
-            when others => rf_wr_data_o <= (others => '-');
+            when b"00"  => rf_wr_data <= exec_res_i;
+            when b"01"  => rf_wr_data <= dmld_data_i;
+            when b"10"  => rf_wr_data <= pc_next_i;
+            when b"11"  => rf_wr_data <= csrs_csrrd_data;
+            when others => rf_wr_data <= (others => '-');
         end case;
     end process rf_wr_data_mux;
 

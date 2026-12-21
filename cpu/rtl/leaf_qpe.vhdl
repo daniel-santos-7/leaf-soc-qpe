@@ -48,11 +48,6 @@ end entity leaf_qpe;
 
 architecture rtl of leaf_qpe is
 
-    signal csr_rdata : std_logic_vector(XLEN-1 downto 0);
-    signal csr_addr  : std_logic_vector(5 downto 0);
-    signal csr_wdata : std_logic_vector(XLEN-1 downto 0);
-    signal csr_we    : std_logic;
-
     signal qpe_ftw   : std_logic_vector(31 downto 0);
     signal qpe_pow   : std_logic_vector(31 downto 0);
     signal qpe_amp   : std_logic_vector(15 downto 0);
@@ -61,10 +56,6 @@ architecture rtl of leaf_qpe is
     signal qpe_valid : std_logic;
     signal qpe_delay : std_logic_vector(23 downto 0);
     signal qpe_ready : std_logic;
-
-    signal rf_wr_en   : std_logic;
-    signal rf_wr_addr : std_logic_vector(4 downto 0);
-    signal rf_wr_data : std_logic_vector(XLEN-1 downto 0);
 
     signal cycle   : std_logic_vector(63 downto 0);
     signal timer   : std_logic_vector(63 downto 0);
@@ -96,13 +87,14 @@ begin
         timer_i      => timer,
         instret_i    => instret,
         retire_o     => retire,
-        cop_dat_i    => csr_rdata,
-        cop_adr_o    => csr_addr,
-        cop_dat_o    => csr_wdata,
-        cop_we_o     => csr_we,
-        rf_wr_en_o   => rf_wr_en,
-        rf_wr_addr_o => rf_wr_addr,
-        rf_wr_data_o => rf_wr_data,
+        qpe_ftw_o    => qpe_ftw,
+        qpe_pow_o    => qpe_pow,
+        qpe_amp_o    => qpe_amp,
+        qpe_drag_o   => qpe_drag,
+        qpe_env_o    => qpe_env,
+        qpe_delay_o  => qpe_delay,
+        qpe_valid_o  => qpe_valid,
+        qpe_ready_i  => qpe_ready,
         inst_cyc_o   => inst_cyc_o,
         inst_stb_o   => inst_stb_o,
         inst_adr_o   => inst_adr_o,
@@ -120,26 +112,6 @@ begin
         data_ack_i   => data_ack_i,
         data_err_i   => data_err_i,
         data_stall_i => data_stall_i
-    );
-
-    u_csrs: entity work.qpe_csrs port map (
-        clk_i        => clk_i,
-        rst_i        => rst_i,
-        addr_i       => csr_addr,
-        wdata_i      => csr_wdata,
-        we_i         => csr_we,
-        rdata_o      => csr_rdata,
-        rf_we_i      => rf_wr_en,
-        rf_wr_addr_i => rf_wr_addr,
-        rf_wr_data_i => rf_wr_data,
-        ftw_o        => qpe_ftw,
-        pow_o        => qpe_pow,
-        amp_o        => qpe_amp,
-        env_o        => qpe_env,
-        drag_o       => qpe_drag,
-        valid_o      => qpe_valid,
-        delay_o      => qpe_delay,
-        ready_i      => qpe_ready
     );
 
     u_qpe: entity work.sig_gen port map (
