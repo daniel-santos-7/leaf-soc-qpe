@@ -12,7 +12,7 @@
 | **RAM0**   | `0x80000000` | 1 KB | Scratch memory, flip-flops |
 | **RAM1**   | `0x90000000` | 32 KB | Program memory, SRAM macros |
 
-[`soc/rtl/leaf_soc_pkg.vhdl`](../soc/rtl/leaf_soc_pkg.vhdl) is the source of truth for bases and widths.
+[`soc/leaf_soc_pkg.vhdl`](../soc/leaf_soc_pkg.vhdl) is the source of truth for bases and widths.
 
 ## RAMs
 
@@ -22,7 +22,7 @@ Programs are linked into RAM1 (`sw/*/common/soc.ld`). RAM0 is a `NOLOAD` section
 
 ## Boot ROM
 
-`sw/asm/boot/start.S`, converted into `soc/rtl/boot_pkg.vhdl` by `boot.py`. It takes one command byte at a time on the UART and answers `NAK` to anything else:
+`sw/asm/boot/start.S`, converted into `soc/boot_pkg.vhdl` by `boot.py`. It takes one command byte at a time on the UART and answers `NAK` to anything else:
 
 | Command | Code | Action |
 |---------|------|--------|
@@ -44,7 +44,7 @@ A program that wants its own handler writes `mtvec`.
 ## Macro-based RAM
 `wb_ram_dp` has two architectures with the same ports: `rtl` infers the array, and `macro` builds RAM1's 32 KB from eight 2048 × 16 dual-port SRAM macros (four banks by two halves). `rtl` is the default binding, so RAM0, and `leaf_soc` synthesised without a configuration, get the inferred array. RAM0 always uses `rtl`: at 1 KB it is smaller than one macro.
 
-The macros are reached through `sram_dp` (`soc/rtl/sram_dp.vhdl`), a technology-neutral synchronous SRAM interface. `soc/tbs/sram_dp_sim.vhdl` models it for simulation. The technology architecture, which maps it onto a real macro, is not in this repository: it comes from a memory compiler under NDA and lives in `TECH_DIR` (default `tech/`, gitignored), together with the configurations that use it.
+The macros are reached through `sram_dp` (`soc/sram_dp.vhdl`), a technology-neutral synchronous SRAM interface. `tbs/sram_dp_sim.vhdl` models it for simulation. The technology architecture, which maps it onto a real macro, is not in this repository: it comes from a memory compiler under NDA and lives in `TECH_DIR` (default `tech/`, gitignored), together with the configurations that use it.
 
 `RAM` picks what the testbench binds to RAM1:
 
