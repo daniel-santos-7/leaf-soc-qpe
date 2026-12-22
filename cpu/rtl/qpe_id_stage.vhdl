@@ -125,6 +125,9 @@ architecture rtl of qpe_id_stage is
 
     signal qpe_csrs_rdata   : std_logic_vector(XLEN-1 downto 0);
     signal rf_wr_data       : std_logic_vector(XLEN-1 downto 0);
+    signal qpe_valid        : std_logic;
+    signal qpe_wait_valid   : std_logic;
+    signal qpe_wait_ready   : std_logic;
 
     -- main_ctrl's trap half, plus the pipeline advance a parked wfi holds
     signal main_ctrl_pipe_en     : std_logic;
@@ -144,7 +147,7 @@ begin
         reset_i        => reset_i,
         imrd_fault_i   => fault_i,
         instr_i        => instr_i,
-        valid_i        => valid_i,
+        valid_i        => qpe_wait_valid,
         stale_i        => stale_i,
         flush_i        => flush_i,
         int_pend_i     => csrs_int_pend,
@@ -248,11 +251,23 @@ begin
         drag_o       => qpe_drag_o,
         env_o        => qpe_env_o,
         delay_o      => qpe_delay_o,
-        valid_o      => qpe_valid_o,
+        valid_o      => qpe_valid,
         ready_i      => qpe_ready_i
     );
 
-    ready_o       <= main_ctrl_pipe_en;
+    id_stage_qpe_wait: entity work.qpe_wait port map (
+        instr_i     => instr_i,
+        valid_i     => valid_i,
+        stale_i     => stale_i,
+        flush_i     => flush_i,
+        pipe_en_i   => main_ctrl_pipe_en,
+        qpe_ready_i => qpe_ready_i,
+        qpe_valid_i => qpe_valid,
+        valid_o     => qpe_wait_valid,
+        ready_o     => qpe_wait_ready
+    );
+
+    ready_o       <= qpe_wait_ready;
     func3_o       <= main_ctrl_func3;
     branch_op_o   <= main_ctrl_branch_op;
     alu_op_o      <= main_ctrl_alu_op;
@@ -279,6 +294,7 @@ begin
     opd_pass_o    <= main_ctrl_opd_pass;
     pc_full_o     <= csrs_pc;
     retire_o      <= main_ctrl_retire;
+    qpe_valid_o   <= qpe_valid;
 
     rf_wr_data_mux: process(main_ctrl_regwr_sel, exec_res_i, dmld_data_i, pc_next_i, csrs_csrrd_data)
     begin
