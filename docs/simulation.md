@@ -8,7 +8,7 @@ To build and simulate the project, ensure the following tools are installed:
 - **GHDL:** VHDL simulator for logic verification.
 - **RISC-V Toolchain:** `riscv32-unknown-elf-gcc` (must support `-march=rv32i -mabi=ilp32`).
 - **GNU Make:** Used to orchestrate the build and simulation process.
-- **Spike:** (Optional) Required only by the CPU differential test suite in `ips/cpu/verif/tests` and `make -C cpu compare`.
+- **Spike:** (Optional) Required only by the CPU differential test suite in `ips/cpu/verif/tests`.
 - **GTKWave:** (Optional) Recommended for viewing `.ghw` waveform files.
 
 ## Running a Simulation
@@ -61,16 +61,12 @@ To build and simulate the project, ensure the following tools are installed:
 
 ```bash
 make -C ips/cpu/verif/tests compare                       # CPU differential suite (needs Spike)
-make -C cpu test                                          # QPE CSRs of the processor
-make -C cpu compare                                       # CPU suite on the processor with the QPE (needs Spike)
 make -C ips/qpe run                                       # pulse generator IP testbench
 make -C sw run-quick                                      # build CoreMark + simulate, log to sw/logs/
 make -C sw upload BIN=./c/hello_world/hello_world.bin PORT=/dev/ttyUSB0
 make rtl-tar                                              # synthesisable sources in dist/leaf_soc_rtl.tar
 make area                                                 # per-module area estimate (needs Yosys with the GHDL plugin)
 ```
-
-The `cpu` targets take `TEST="<name> ..."` to run only some tests and `WAVE=1` to write a waveform under `cpu/work/`; `-j` runs them in parallel.
 
 `make rtl-tar` packs the synthesisable sources, flat, with a `files.f` in analysis order:
 
