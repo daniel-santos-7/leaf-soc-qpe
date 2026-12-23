@@ -26,9 +26,9 @@ TECH_SRC = $(wildcard $(TECH_DIR)/*.vhdl)
 RTL_SRC  = $(CPU_RTL) $(UART_RTL) $(QPE_RTL) $(GPIO_RTL) $(SPI_RTL) $(CPU_QPE_RTL) $(SOC_RTL)
 TBS_SRC  = $(UART_TBS) $(QPE_TBS) $(SOC_TBS) $(TECH_SRC)
 
-RTL_TECH  = $(if $(filter TECH,$(RAM)),$(addprefix $(TECH_DIR)/,$(shell cat $(TECH_DIR)/syn.f 2>/dev/null)))
+TECH_SYN  = $(addprefix $(TECH_DIR)/,$(shell cat $(TECH_DIR)/syn.f 2>/dev/null))
+RTL_TECH  = $(if $(filter TECH,$(RAM)),$(TECH_SYN))
 RTL_TOP  ?= $(if $(filter TECH,$(RAM)),leaf_soc_tech,leaf_soc)
-RTL_TAR   = $(DISTDIR)/$(RTL_TOP)_rtl.tar
 RTL_WORK  = $(DISTDIR)/work
 RTL_FILES = $(patsubst ./%,%,$(RTL_SRC) $(RTL_TECH))
 
@@ -38,12 +38,24 @@ AREA_COP   = $(if $(filter MMIO,$(QPE_IF)),false,true)
 AREA_RAM0  = $(if $(filter 0,$(RAM0)),false,true)
 AREA_RAM1  = $(if $(filter 0,$(RAM1)),false,$(if $(filter 1,$(RAM1)),true,$(if $(filter TECH,$(RAM)),true,false)))
 
-ifneq ($(filter rtl-tar area,$(MAKECMDGOALS)),)
+ifneq ($(filter area,$(MAKECMDGOALS)),)
 ifeq ($(RAM),MACRO)
-$(error rtl-tar/area: RAM=MACRO has no synthesisable macro, use BEHAV or TECH)
+$(error area: RAM=MACRO has no synthesisable macro, use BEHAV or TECH)
 endif
 ifeq ($(RAM)$(RTL_TECH),TECH)
-$(error rtl-tar/area: RAM=TECH needs $(TECH_DIR)/syn.f)
+$(error area: RAM=TECH needs $(TECH_DIR)/syn.f)
+endif
+endif
+
+ifneq ($(filter rtl-tar rtl-tar-tech,$(MAKECMDGOALS)),)
+ifneq ($(origin RAM),undefined)
+$(error rtl-tar: RAM is not used, run rtl-tar or rtl-tar-tech)
+endif
+endif
+
+ifneq ($(filter rtl-tar-tech,$(MAKECMDGOALS)),)
+ifeq ($(TECH_SYN),)
+$(error rtl-tar-tech: needs $(TECH_DIR)/syn.f)
 endif
 endif
 
@@ -70,7 +82,7 @@ else
 $(error RAM must be BEHAV, MACRO or TECH, got '$(RAM)')
 endif
 
-ifeq ($(filter rtl-tar area clean,$(MAKECMDGOALS)),)
+ifeq ($(filter rtl-tar rtl-tar-tech area clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
 $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
 endif
@@ -127,7 +139,7 @@ $(WORKDIR)/.make: $(WORKDIR)/.import $(WORKDIR)/program.bin
 	@$(GHDL) -m $(GHDLFLAGS) $(TOP_UNIT)
 	@touch $@
 
-.PHONY: run plot rtl-tar area clean
+.PHONY: run plot rtl-tar rtl-tar-tech area clean
 run: $(WORKDIR)/.make $(PROGRAM) | $(WAVESDIR)
 ifneq ($(RAM_INIT_FILE),)
 	@$(GHDL) -r $(GHDLFLAGS) $(TOP_UNIT) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
@@ -145,14 +157,18 @@ plot: SAMPLES := 1
 plot: run $(PLOT_VENV)/bin/python3
 	$(PLOT_VENV)/bin/python3 $(PLOT_SCRIPT) $(WAVESDIR)/$(SAMPLES_CSV)
 
-rtl-tar: $(RTL_TAR)
+rtl-tar: $(DISTDIR)/leaf_soc_rtl.tar
+rtl-tar-tech: $(DISTDIR)/leaf_soc_tech_rtl.tar
 
-$(RTL_TAR): $(RTL_SRC) $(RTL_TECH)
+$(DISTDIR)/leaf_soc_rtl.tar: $(RTL_SRC)
+$(DISTDIR)/leaf_soc_tech_rtl.tar: $(RTL_SRC) $(TECH_SYN)
+
+$(DISTDIR)/%_rtl.tar:
 	@rm -rf $(RTL_WORK)
 	@mkdir -p $(RTL_WORK)/order $(RTL_WORK)/check $(RTL_WORK)/flat
-	@$(GHDL) -i --workdir=$(RTL_WORK)/order $(RTL_FILES)
-	@$(GHDL) --elab-order -Wno-binding --workdir=$(RTL_WORK)/order $(RTL_TOP) > $(RTL_WORK)/order.txt
-	@for f in $(RTL_FILES); do \
+	@$(GHDL) -i --workdir=$(RTL_WORK)/order $(patsubst ./%,%,$^)
+	@$(GHDL) --elab-order -Wno-binding --workdir=$(RTL_WORK)/order $* > $(RTL_WORK)/order.txt
+	@for f in $(patsubst ./%,%,$^); do \
 	    grep -qxF "$$f" $(RTL_WORK)/order.txt || echo "$$f" >> $(RTL_WORK)/order.txt; \
 	done
 	@for f in $$(cat $(RTL_WORK)/order.txt); do \
