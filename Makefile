@@ -30,6 +30,9 @@ TECH_SYN  = $(addprefix $(TECH_DIR)/,$(shell cat $(TECH_DIR)/syn.f 2>/dev/null))
 RTL_TECH  = $(if $(filter TECH,$(RAM)),$(TECH_SYN))
 RTL_TOP  ?= $(if $(filter TECH,$(RAM)),leaf_soc_tech,leaf_soc)
 RTL_WORK  = $(DISTDIR)/work
+VLOG_WORK = $(DISTDIR)/vlog
+VLOG_COP  = $(if $(filter MMIO,$(QPE_IF)),false,true)
+VLOG_RAM1 = $(if $(filter 0,$(RAM1)),false,true)
 RTL_FILES = $(patsubst ./%,%,$(RTL_SRC) $(RTL_TECH))
 
 AREA_DIR   = $(WORKDIR)/area
@@ -47,15 +50,15 @@ $(error area: RAM=TECH needs $(TECH_DIR)/syn.f)
 endif
 endif
 
-ifneq ($(filter rtl-tar rtl-tar-tech,$(MAKECMDGOALS)),)
+ifneq ($(filter rtl-tar rtl-tar-tech verilog verilog-tech,$(MAKECMDGOALS)),)
 ifneq ($(origin RAM),undefined)
-$(error rtl-tar: RAM is not used, run rtl-tar or rtl-tar-tech)
+$(error RAM is not used here, run the -tech target for the technology RAM)
 endif
 endif
 
-ifneq ($(filter rtl-tar-tech,$(MAKECMDGOALS)),)
+ifneq ($(filter rtl-tar-tech verilog-tech,$(MAKECMDGOALS)),)
 ifeq ($(TECH_SYN),)
-$(error rtl-tar-tech: needs $(TECH_DIR)/syn.f)
+$(error rtl-tar-tech/verilog-tech: needs $(TECH_DIR)/syn.f)
 endif
 endif
 
@@ -82,7 +85,7 @@ else
 $(error RAM must be BEHAV, MACRO or TECH, got '$(RAM)')
 endif
 
-ifeq ($(filter rtl-tar rtl-tar-tech area clean,$(MAKECMDGOALS)),)
+ifeq ($(filter rtl-tar rtl-tar-tech verilog verilog-tech area clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
 $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
 endif
@@ -139,7 +142,7 @@ $(WORKDIR)/.make: $(WORKDIR)/.import $(WORKDIR)/program.bin
 	@$(GHDL) -m $(GHDLFLAGS) $(TOP_UNIT)
 	@touch $@
 
-.PHONY: run plot rtl-tar rtl-tar-tech area clean
+.PHONY: run plot rtl-tar rtl-tar-tech verilog verilog-tech area clean
 run: $(WORKDIR)/.make $(PROGRAM) | $(WAVESDIR)
 ifneq ($(RAM_INIT_FILE),)
 	@$(GHDL) -r $(GHDLFLAGS) $(TOP_UNIT) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
@@ -181,6 +184,19 @@ $(DISTDIR)/%_rtl.tar:
 	@tar -cf $@ -C $(RTL_WORK)/flat $$(cat $(RTL_WORK)/flat/files.f) files.f
 	@rm -rf $(RTL_WORK)
 	@echo "$@: $$(tar -tf $@ | wc -l) files"
+
+verilog: $(DISTDIR)/leaf_soc.v
+verilog-tech: $(DISTDIR)/leaf_soc_tech.v
+
+$(DISTDIR)/%.v: $(DISTDIR)/%_rtl.tar FORCE
+	@rm -rf $(VLOG_WORK)
+	@mkdir -p $(VLOG_WORK)
+	@tar -xf $< -C $(VLOG_WORK)
+	@cd $(VLOG_WORK) && $(GHDL) -a $$(cat files.f)
+	@cd $(VLOG_WORK) && $(GHDL) --synth --out=verilog -gQPE_IF_COP=$(VLOG_COP) -gRAM1_EN=$(VLOG_RAM1) $* > out.v 2> synth.log || { tail -20 synth.log; exit 1; }
+	@mv $(VLOG_WORK)/out.v $@
+	@rm -rf $(VLOG_WORK)
+	@echo "$@: QPE_IF_COP=$(VLOG_COP), RAM1_EN=$(VLOG_RAM1), $$(grep -c '^module' $@) modules"
 
 area:
 	@rm -rf $(AREA_DIR)
