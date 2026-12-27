@@ -444,7 +444,7 @@ begin
         dat_o   => soc_rom_dat
     );
 
-    soc_uart: entity work.uart_wbsl port map (
+    soc_uart: entity work.wb_uart port map (
         clk_i   => soc_syscon_clk,
         rst_i   => soc_syscon_rst,
         dat_i   => soc_data_io0_dat,

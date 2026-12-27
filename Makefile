@@ -11,8 +11,8 @@ GHDLXOPTS = --ieee-asserts=disable --max-stack-alloc=1024
 
 CPU_RTL  = $(wildcard ./ips/cpu/rtl/*.vhdl)
 CPU_TBS  = $(wildcard ./ips/cpu/tbs/*.vhdl)
-UART_RTL = $(wildcard ./ips/uart/rtl/*.vhdl)
-UART_TBS = $(wildcard ./ips/uart/tbs/*.vhdl)
+UART_RTL = $(wildcard ./ips/uart/rtl/*.vhd)
+UART_TBS = $(wildcard ./ips/uart/tbs/*.vhd)
 QPE_RTL  = $(wildcard ./ips/qpe/rtl/*.vhd)
 QPE_TBS  = $(wildcard ./ips/qpe/tbs/*.vhd)
 GPIO_RTL = $(wildcard ./ips/gpio/rtl/*.vhd)
