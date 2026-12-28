@@ -45,7 +45,7 @@ def parse(path, args):
             elif cell.startswith("$_") and "DFF" in cell:
                 cost += count * ff_cost(cell, args)
                 flops += count
-            elif cell.startswith("$"):
+            elif cell.startswith("$") and not cell.startswith("$paramod"):
                 unknown.add(cell)
             else:
                 children[cell] = children.get(cell, 0) + count
@@ -78,6 +78,7 @@ def main():
         return memo[m]
 
     def label(m):
+        m = re.sub(r"^\$paramod\$\w+\\", "", m)
         return re.sub(r"\(rtl\)$", "", re.sub(r"_B([A-Za-z0-9]+?)(_\w*)?$", r"(\1)", m))
 
     top_area, top_ff = total(args.top)

@@ -12,7 +12,7 @@
 | **RAM0**   | `0x80000000` | 1 KB | Scratch memory, flip-flops |
 | **RAM1**   | `0x90000000` | 32 KB | Program memory, SRAM macros |
 
-[`soc/rtl/leaf_soc_pkg.vhdl`](../soc/rtl/leaf_soc_pkg.vhdl) is the source of truth for bases and widths.
+[`soc/leaf_soc_pkg.vhdl`](../soc/leaf_soc_pkg.vhdl) is the source of truth for bases and widths.
 
 ## RAMs
 
@@ -22,7 +22,7 @@ Programs are linked into RAM1 (`sw/*/common/soc.ld`). RAM0 is a `NOLOAD` section
 
 ## Boot ROM
 
-`sw/asm/boot/start.S`, converted into `soc/rtl/boot_pkg.vhdl` by `boot.py`. It takes one command byte at a time on the UART and answers `NAK` to anything else:
+`sw/asm/boot/start.S`, converted into `soc/boot_pkg.vhdl` by `boot.py`. It takes one command byte at a time on the UART and answers `NAK` to anything else:
 
 | Command | Code | Action |
 |---------|------|--------|
@@ -42,20 +42,12 @@ The boot ROM points `mtvec` at its own handler before anything else. On a trap i
 A program that wants its own handler writes `mtvec`.
 
 ## Macro-based RAM
-`wb_ram_dp` has two architectures with the same ports: `rtl` infers the array, and `macro` builds RAM1's 32 KB from eight 2048 × 16 dual-port SRAM macros (four banks by two halves). `rtl` is the default binding, so RAM0, and `leaf_soc` synthesised without a configuration, get the inferred array. RAM0 always uses `rtl`: at 1 KB it is smaller than one macro.
+Two entities with the same ports implement a RAM: `wb_ram_dp` infers the array (flip-flops), and `wb_ram_dp_macro` builds RAM1's 32 KB from eight 2048 × 16 dual-port SRAM macros (four banks by two halves). RAM0 always uses `wb_ram_dp`: at 1 KB it is smaller than one macro. For RAM1 the `leaf_soc` generic `RAM1_MACRO` chooses: `false` (default) infers it, `true` uses the macros. The testbench sets `RAM1_MACRO => true`.
 
-The macros are reached through `sram_dp` (`soc/rtl/sram_dp.vhdl`), a technology-neutral synchronous SRAM interface. `soc/tbs/sram_dp_sim.vhdl` models it for simulation. The technology architecture, which maps it onto a real macro, is not in this repository: it comes from a memory compiler under NDA and lives in `TECH_DIR` (default `tech/`, gitignored), together with the configurations that use it.
+The macros are reached through `sram_dp` (`soc/sram_dp.vhdl`), a technology-neutral synchronous SRAM interface. `tbs/sram_dp_sim.vhdl` models it for simulation and preloads each macro with its part of the program. Synthesised from this repository alone, `sram_dp` is a black box. The module that maps it onto a real macro is not in this repository: it is Verilog for a memory compiler cell under NDA and lives in `TECH_DIR` (default `tech/`, gitignored) as `sram_dp.v`, next to the compiler's Verilog model of the cell.
 
-`RAM` picks what the testbench binds to RAM1:
+The VHDL testbench always simulates the macros with `sram_dp(sim)`. With the real cell, simulate the converted SoC with `make run-verilog` ([Simulation](simulation.md)). For synthesis with macros, synthesise `leaf_soc` with `RAM1_EN` and `RAM1_MACRO` set to `true` and add `TECH_DIR/sram_dp.v`.
 
-| `RAM` | Top | RAM1 |
-|-------|-----|------|
-| `BEHAV` | `leaf_soc_tb_sim` | inferred array |
-| `MACRO` | `leaf_soc_tb_macro` | `wb_ram_dp(macro)` over `sram_dp(sim)` |
-| `TECH` | `leaf_soc_tb_tech` | `wb_ram_dp(macro)` over the technology architecture |
+A store on port A and a fetch on port B of the same word in the same cycle would leave the fetch undefined in a macro. `wb_ram_dp_macro` delays the store by one cycle instead (port A stalls), so the fetch sees the old word. Code written at run time must be jumped to before it runs; `FENCE.I` is a no-op on this core ([leaf#8](https://github.com/daniel-santos-7/leaf/issues/8)).
 
-For synthesis with macros, use the configuration `leaf_soc_tech` from `TECH_DIR`; it leaves the macro cell unbound, as a black box.
-
-A store on port A and a fetch on port B of the same word in the same cycle would leave the fetch undefined in a macro. `wb_ram_dp(macro)` delays the store by one cycle instead (port A stalls), so the fetch sees the old word under every `RAM`. Code written at run time must be jumped to before it runs; `FENCE.I` is a no-op on this core ([leaf#8](https://github.com/daniel-santos-7/leaf/issues/8)).
-
-`sw/c/ram_test` checks RAM1 end to end and prints `checksum 52E41464`, `errors 00000000` under every `RAM` (about 6M cycles).
+`sw/c/ram_test` checks RAM1 end to end and prints `checksum 52E41464`, `errors 00000000` (about 6M cycles).

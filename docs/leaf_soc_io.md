@@ -1,6 +1,6 @@
 # IOs do `leaf_soc`
 
-Portas da entidade `leaf_soc` (`soc/rtl/leaf_soc.vhdl`), com `OUT_RES_BITS = 10` e `GPIO_WIDTH = 8`.
+Portas da entidade `leaf_soc` (`soc/leaf_soc.vhdl`), com `OUT_RES_BITS = 10` e `GPIO_WIDTH = 8`.
 
 | Grupo | Porta | Dir. | Bits | Função |
 |---|---|---|---|---|

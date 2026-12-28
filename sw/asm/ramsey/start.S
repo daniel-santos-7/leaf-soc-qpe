@@ -1,4 +1,4 @@
-# ramsey: Two-pulse Ramsey sequence using WGEN DELAY
+# ramsey: Two-pulse Ramsey sequence using QPE DELAY
 # Fixed amplitude at half scale, sweeps inter-pulse delay.
 # Needs ~500k cycles per sweep at max delay.
 

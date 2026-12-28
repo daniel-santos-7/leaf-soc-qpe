@@ -39,7 +39,5 @@
 .endm
 
 .macro qpe.wait
-1:  csrr t0, QPE_CSR_TRIG
-    andi t0, t0, 2
-    beqz t0, 1b
+    csrrs x0, QPE_CSR_TRIG, x0
 .endm

@@ -47,7 +47,7 @@ int qpe_is_ready(void)
 
 void qpe_wait_ready(void)
 {
-    while (!qpe_is_ready());
+    __asm__ volatile("csrrs x0, %0, x0" :: "i"(QPE_CSR_TRIG));
 }
 
 void qpe_configure(const qpe_pulse_t *p)

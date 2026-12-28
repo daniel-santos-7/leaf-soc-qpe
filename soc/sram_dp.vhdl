@@ -11,10 +11,7 @@ use IEEE.std_logic_1164.all;
 entity sram_dp is
     generic (
         ADDR_BITS : natural;
-        DATA_BITS : natural;
-        INIT_FILE : string  := "";
-        INIT_BANK : natural := 0;
-        INIT_HALF : natural := 0
+        DATA_BITS : natural
     );
     port (
         clk_a   : in  std_logic;

@@ -32,8 +32,10 @@ This repository carries the SoC together with a **QPE** (Quantum Pulse Extension
 
 ## :file_folder: Project Structure
 
-- [`ips/`](ips/): IP blocks, as Git submodules: [`cpu`](ips/cpu/), [`uart`](ips/uart/), [`wgen`](ips/wgen/), [`gpio`](ips/gpio/), [`spi`](ips/spi/).
-- [`soc/`](soc/): SoC RTL and testbenches.
+- [`ips/`](ips/): IP blocks, as Git submodules: [`cpu`](ips/cpu/), [`uart`](ips/uart/), [`qpe`](ips/qpe/), [`gpio`](ips/gpio/), [`spi`](ips/spi/).
+- [`cpu/`](cpu/): the SoC's processor: the Leaf core with the QPE coprocessor.
+- [`soc/`](soc/): the rest of the SoC RTL.
+- [`tbs/`](tbs/): the SoC testbench and simulation models.
 - [`sw/`](sw/): bootloader, libraries and C/assembly examples.
 - [`docs/`](docs/): documentation.
 

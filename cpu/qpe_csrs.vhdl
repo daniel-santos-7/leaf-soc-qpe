@@ -43,21 +43,21 @@ architecture rtl of qpe_csrs is
     constant REG_DELAY : std_logic_vector(5 downto 0) := "000101";
     constant REG_TRIG  : std_logic_vector(5 downto 0) := "000110";
 
-    signal ftw_ptr   : std_logic_vector(4 downto 0) := (others => '0');
-    signal pow_ptr   : std_logic_vector(4 downto 0) := (others => '0');
-    signal amp_ptr   : std_logic_vector(4 downto 0) := (others => '0');
-    signal drag_ptr  : std_logic_vector(4 downto 0) := (others => '0');
-    signal env_ptr   : std_logic_vector(4 downto 0) := (others => '0');
-    signal delay_ptr : std_logic_vector(4 downto 0) := (others => '0');
+    signal ftw_ptr   : std_logic_vector(4 downto 0);
+    signal pow_ptr   : std_logic_vector(4 downto 0);
+    signal amp_ptr   : std_logic_vector(4 downto 0);
+    signal drag_ptr  : std_logic_vector(4 downto 0);
+    signal env_ptr   : std_logic_vector(4 downto 0);
+    signal delay_ptr : std_logic_vector(4 downto 0);
 
-    signal ftw_val   : std_logic_vector(31 downto 0) := (others => '0');
-    signal pow_val   : std_logic_vector(31 downto 0) := (others => '0');
-    signal amp_val   : std_logic_vector(31 downto 0) := (others => '0');
-    signal drag_val  : std_logic_vector(31 downto 0) := (others => '0');
-    signal env_val   : std_logic_vector(31 downto 0) := (others => '0');
-    signal delay_val : std_logic_vector(31 downto 0) := (others => '0');
+    signal ftw_val   : std_logic_vector(31 downto 0);
+    signal pow_val   : std_logic_vector(31 downto 0);
+    signal amp_val   : std_logic_vector(31 downto 0);
+    signal drag_val  : std_logic_vector(31 downto 0);
+    signal env_val   : std_logic_vector(31 downto 0);
+    signal delay_val : std_logic_vector(31 downto 0);
 
-    signal valid_reg : std_logic := '0';
+    signal valid_reg : std_logic;
     signal valid_int : std_logic;
 
 begin
