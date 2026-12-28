@@ -69,6 +69,7 @@ make rtl-tar                                              # synthesisable source
 make rtl-tar-tech                                         # with the technology RAM, in dist/leaf_soc_tech_rtl.tar
 make verilog                                              # Verilog netlist in dist/leaf_soc.v
 make verilog-tech                                         # with the technology RAM, in dist/leaf_soc_tech.v
+make run-verilog PROGRAM=...                              # dist/leaf_soc_tech.v in Icarus with the cell's Verilog model
 make area                                                 # per-module area estimate (needs Yosys with the GHDL plugin)
 ```
 
@@ -82,5 +83,7 @@ ghdl -a $(cat files.f) && ghdl --synth --out=none leaf_soc
 `make rtl-tar-tech` builds `dist/leaf_soc_tech_rtl.tar` with the technology files listed in `TECH_DIR/syn.f` and the top `leaf_soc_tech`; it follows the technology's licence terms, not this repository's.
 
 `make verilog` converts the same sources with `ghdl --synth --out=verilog` into one hierarchical Verilog file with the top module `leaf_soc`. Generics are fixed at conversion: `QPE_IF` picks the interface (default `COP`), RAM1 is included unless `RAM1=0`, as flip-flops unless `RAM1_MACRO=1`, which leaves each macro as an `sram_dp` black box. `make verilog-tech` does the same from the technology sources and leaves the SRAM cell as a black box.
+
+`make run-verilog` simulates the converted SoC (`make verilog-tech`) in Icarus Verilog with `tbs/leaf_soc_tb.v` and the memory compiler's Verilog model of the cell, from `TECH_DIR`. `scripts/ram1_hex.py` splits `PROGRAM` into one file per macro, which `TECH_DIR/ram1_preload.vh` loads after reset; the testbench then sends `RAM1_JUMP_CMD` and prints the UART. It takes `PROGRAM`, `RUN_CYCLES` and `QPE_IF`. The cell model reports unknown inputs during the first reset cycle; they are harmless, since the preload comes after.
 
 `make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3).

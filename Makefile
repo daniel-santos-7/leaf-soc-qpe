@@ -32,6 +32,7 @@ RTL_PLAIN = $(filter-out ./soc/sram_dp.vhdl,$(RTL_SRC))
 RTL_TOP  ?= $(if $(filter TECH,$(RAM)),leaf_soc_tech,leaf_soc)
 RTL_WORK  = $(DISTDIR)/work
 VLOG_WORK = $(DISTDIR)/vlog
+VSIM_DIR  = $(WORKDIR)/vsim
 VLOG_COP  = $(if $(filter MMIO,$(QPE_IF)),false,true)
 VLOG_RAM1 = $(if $(filter 0,$(RAM1)),false,true)
 VLOG_MACRO = $(if $(filter 1,$(RAM1_MACRO)),true,false)
@@ -50,13 +51,13 @@ $(error area: RAM=TECH needs $(TECH_DIR)/syn.f)
 endif
 endif
 
-ifneq ($(filter rtl-tar rtl-tar-tech verilog verilog-tech,$(MAKECMDGOALS)),)
+ifneq ($(filter rtl-tar rtl-tar-tech verilog verilog-tech run-verilog,$(MAKECMDGOALS)),)
 ifneq ($(origin RAM),undefined)
 $(error RAM is not used here, run the -tech target for the technology RAM)
 endif
 endif
 
-ifneq ($(filter rtl-tar-tech verilog-tech,$(MAKECMDGOALS)),)
+ifneq ($(filter rtl-tar-tech verilog-tech run-verilog,$(MAKECMDGOALS)),)
 ifeq ($(TECH_SYN),)
 $(error rtl-tar-tech/verilog-tech: needs $(TECH_DIR)/syn.f)
 endif
@@ -144,7 +145,7 @@ $(WORKDIR)/.make: $(WORKDIR)/.import $(WORKDIR)/program.bin
 	@$(GHDL) -m $(GHDLFLAGS) $(TOP_UNIT)
 	@touch $@
 
-.PHONY: run plot rtl-tar rtl-tar-tech verilog verilog-tech area clean
+.PHONY: run run-verilog plot rtl-tar rtl-tar-tech verilog verilog-tech area clean
 run: $(WORKDIR)/.make $(PROGRAM) | $(WAVESDIR)
 ifneq ($(RAM_INIT_FILE),)
 	@$(GHDL) -r $(GHDLFLAGS) $(TOP_UNIT) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
@@ -199,6 +200,12 @@ $(DISTDIR)/%.v: $(DISTDIR)/%_rtl.tar FORCE
 	@mv $(VLOG_WORK)/out.v $@
 	@rm -rf $(VLOG_WORK)
 	@echo "$@: QPE_IF_COP=$(VLOG_COP), RAM1_EN=$(VLOG_RAM1), RAM1_MACRO=$(if $(filter leaf_soc_tech,$*),true,$(VLOG_MACRO)), $$(grep -c '^module' $@) modules"
+
+run-verilog: $(DISTDIR)/leaf_soc_tech.v $(PROGRAM)
+	@mkdir -p $(VSIM_DIR)
+	@python3 scripts/ram1_hex.py $(PROGRAM) $(VSIM_DIR)
+	@iverilog -g2005 -DUNIT_DELAY -DRAM1_PRELOAD -I $(TECH_DIR) -o $(VSIM_DIR)/leaf_soc_tb.vvp tbs/leaf_soc_tb.v $< $(TECH_DIR)/ram.v
+	@vvp -n $(VSIM_DIR)/leaf_soc_tb.vvp +cycles=$(RUN_CYCLES)
 
 area:
 	@rm -rf $(AREA_DIR)
