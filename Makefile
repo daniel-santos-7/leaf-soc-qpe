@@ -33,6 +33,8 @@ VSIM_DIR  = $(WORKDIR)/vsim
 VLOG_COP  = $(if $(filter MMIO,$(QPE_IF)),false,true)
 VLOG_RAM1 = $(if $(filter 0,$(RAM1)),false,true)
 VLOG_MACRO = $(if $(filter 1,$(RAM1_MACRO)),true,false)
+TECH_ADP  = $(filter-out %_cfg.vhdl,$(TECH_SYN))
+ADP_WORK  = $(DISTDIR)/adp
 
 AREA_DIR   = $(WORKDIR)/area
 AREA_DEPTH ?= 3
@@ -52,9 +54,9 @@ ifneq ($(origin RAM),undefined)
 $(error RAM was removed: the -tech targets use the technology RAM)
 endif
 
-ifneq ($(filter rtl-tar-tech verilog-tech run-verilog area-tech,$(MAKECMDGOALS)),)
+ifneq ($(filter verilog-tech run-verilog area-tech,$(MAKECMDGOALS)),)
 ifeq ($(TECH_SYN),)
-$(error the -tech targets and run-verilog need $(TECH_DIR)/syn.f)
+$(error verilog-tech, run-verilog and area-tech need $(TECH_DIR)/syn.f)
 endif
 endif
 
@@ -69,7 +71,7 @@ endif
 
 TOP_UNIT = leaf_soc_tb
 
-ifeq ($(filter rtl-tar rtl-tar-tech verilog verilog-tech area area-tech clean,$(MAKECMDGOALS)),)
+ifeq ($(filter rtl-tar verilog verilog-tech area area-tech clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
 $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
 endif
@@ -130,7 +132,7 @@ $(WORKDIR)/.make: $(WORKDIR)/.import $(WORKDIR)/program.bin
 	@$(GHDL) -m $(GHDLFLAGS) $(TOP_UNIT)
 	@touch $@
 
-.PHONY: run run-verilog plot rtl-tar rtl-tar-tech verilog verilog-tech area area-tech clean
+.PHONY: run run-verilog plot rtl-tar verilog verilog-tech area area-tech clean
 run: $(WORKDIR)/.make $(PROGRAM) | $(WAVESDIR)
 ifneq ($(RAM_INIT_FILE),)
 	@$(GHDL) -r $(GHDLFLAGS) $(TOP_UNIT) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
@@ -149,16 +151,12 @@ plot: run $(PLOT_VENV)/bin/python3
 	$(PLOT_VENV)/bin/python3 $(PLOT_SCRIPT) $(WAVESDIR)/$(SAMPLES_CSV)
 
 rtl-tar: $(DISTDIR)/leaf_soc_rtl.tar
-rtl-tar-tech: $(DISTDIR)/leaf_soc_tech_rtl.tar
 
 $(DISTDIR)/leaf_soc_rtl.tar: $(RTL_PLAIN)
-$(DISTDIR)/leaf_soc_tech_rtl.tar: $(RTL_SRC) $(TECH_SYN)
-
-$(DISTDIR)/%_rtl.tar:
 	@rm -rf $(RTL_WORK)
 	@mkdir -p $(RTL_WORK)/order $(RTL_WORK)/check $(RTL_WORK)/flat
 	@$(GHDL) -i --workdir=$(RTL_WORK)/order $(patsubst ./%,%,$^)
-	@$(GHDL) --elab-order -Wno-binding --workdir=$(RTL_WORK)/order $* > $(RTL_WORK)/order.txt
+	@$(GHDL) --elab-order -Wno-binding --workdir=$(RTL_WORK)/order leaf_soc > $(RTL_WORK)/order.txt
 	@for f in $(patsubst ./%,%,$^); do \
 	    grep -qxF "$$f" $(RTL_WORK)/order.txt || echo "$$f" >> $(RTL_WORK)/order.txt; \
 	done
@@ -174,22 +172,33 @@ $(DISTDIR)/%_rtl.tar:
 	@echo "$@: $$(tar -tf $@ | wc -l) files"
 
 verilog: $(DISTDIR)/leaf_soc.v
-verilog-tech: $(DISTDIR)/leaf_soc_tech.v
+verilog-tech run-verilog: VLOG_MACRO = true
+verilog-tech: $(DISTDIR)/leaf_soc.v $(DISTDIR)/sram_dp_tech.v
 
-$(DISTDIR)/%.v: $(DISTDIR)/%_rtl.tar FORCE
+$(DISTDIR)/leaf_soc.v: $(DISTDIR)/leaf_soc_rtl.tar FORCE
 	@rm -rf $(VLOG_WORK)
 	@mkdir -p $(VLOG_WORK)
 	@tar -xf $< -C $(VLOG_WORK)
 	@cd $(VLOG_WORK) && $(GHDL) -a $$(cat files.f)
-	@cd $(VLOG_WORK) && $(GHDL) --synth --out=verilog -gQPE_IF_COP=$(VLOG_COP) -gRAM1_EN=$(VLOG_RAM1) -gRAM1_MACRO=$(if $(filter leaf_soc_tech,$*),true,$(VLOG_MACRO)) $* > out.v 2> synth.log || { tail -20 synth.log; exit 1; }
+	@cd $(VLOG_WORK) && $(GHDL) --synth --out=verilog -gQPE_IF_COP=$(VLOG_COP) -gRAM1_EN=$(VLOG_RAM1) -gRAM1_MACRO=$(VLOG_MACRO) leaf_soc > out.v 2> synth.log || { tail -20 synth.log; exit 1; }
 	@mv $(VLOG_WORK)/out.v $@
 	@rm -rf $(VLOG_WORK)
-	@echo "$@: QPE_IF_COP=$(VLOG_COP), RAM1_EN=$(VLOG_RAM1), RAM1_MACRO=$(if $(filter leaf_soc_tech,$*),true,$(VLOG_MACRO)), $$(grep -c '^module' $@) modules"
+	@echo "$@: QPE_IF_COP=$(VLOG_COP), RAM1_EN=$(VLOG_RAM1), RAM1_MACRO=$(VLOG_MACRO), $$(grep -c '^module' $@) modules"
 
-run-verilog: $(DISTDIR)/leaf_soc_tech.v $(PROGRAM)
+$(DISTDIR)/sram_dp_tech.v: soc/sram_dp.vhdl $(TECH_ADP)
+	@rm -rf $(ADP_WORK)
+	@mkdir -p $(ADP_WORK)
+	@$(GHDL) -a --workdir=$(ADP_WORK) $^
+	@$(GHDL) --synth --workdir=$(ADP_WORK) --out=verilog -Wno-binding -gADDR_BITS=11 -gDATA_BITS=16 sram_dp > $(ADP_WORK)/out.v 2> $(ADP_WORK)/synth.log || { tail -20 $(ADP_WORK)/synth.log; exit 1; }
+	@sed 's/^module sram_dp$$/module sram_dp #(parameter ADDR_BITS = 11, parameter DATA_BITS = 16)/' $(ADP_WORK)/out.v > $@
+	@grep -q '^module sram_dp #' $@ || { echo "$@: sram_dp header not found" >&2; rm -f $@; exit 1; }
+	@rm -rf $(ADP_WORK)
+	@echo "$@: sram_dp for the technology cell"
+
+run-verilog: $(DISTDIR)/leaf_soc.v $(DISTDIR)/sram_dp_tech.v $(PROGRAM)
 	@mkdir -p $(VSIM_DIR)
 	@python3 scripts/ram1_hex.py $(PROGRAM) $(VSIM_DIR)
-	@iverilog -g2005 -DUNIT_DELAY -DRAM1_PRELOAD -I $(TECH_DIR) -o $(VSIM_DIR)/leaf_soc_tb.vvp tbs/leaf_soc_tb.v $< $(TECH_DIR)/ram.v
+	@iverilog -g2005 -DUNIT_DELAY -DRAM1_PRELOAD -I $(TECH_DIR) -o $(VSIM_DIR)/leaf_soc_tb.vvp tbs/leaf_soc_tb.v $(DISTDIR)/leaf_soc.v $(DISTDIR)/sram_dp_tech.v $(TECH_DIR)/ram.v
 	@vvp -n $(VSIM_DIR)/leaf_soc_tb.vvp +cycles=$(RUN_CYCLES)
 
 area area-tech:
