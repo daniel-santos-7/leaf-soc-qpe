@@ -35,6 +35,7 @@ VLOG_RAM1 = $(if $(filter 0,$(RAM1)),false,true)
 VLOG_MACRO = $(if $(filter 1,$(RAM1_MACRO)),true,false)
 
 AREA_DIR   = $(WORKDIR)/area
+SYNC_DIR   = $(WORKDIR)/syncheck
 AREA_DEPTH ?= 3
 AREA_COP   = $(if $(filter MMIO,$(QPE_IF)),false,true)
 AREA_RAM0  = $(if $(filter 0,$(RAM0)),false,true)
@@ -68,7 +69,7 @@ endif
 
 TOP_UNIT = leaf_soc_tb
 
-ifeq ($(filter rtl-tar verilog area area-tech clean,$(MAKECMDGOALS)),)
+ifeq ($(filter rtl-tar verilog area area-tech syn-check clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
 $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
 endif
@@ -129,7 +130,7 @@ $(WORKDIR)/.make: $(WORKDIR)/.import $(WORKDIR)/program.bin
 	@$(GHDL) -m $(GHDLFLAGS) $(TOP_UNIT)
 	@touch $@
 
-.PHONY: run run-verilog plot rtl-tar verilog area area-tech clean
+.PHONY: run run-verilog plot rtl-tar verilog area area-tech syn-check clean
 run: $(WORKDIR)/.make $(PROGRAM) | $(WAVESDIR)
 ifneq ($(RAM_INIT_FILE),)
 	@$(GHDL) -r $(GHDLFLAGS) $(TOP_UNIT) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
@@ -203,6 +204,24 @@ area area-tech:
 	@yosys -m ghdl -q -l $(AREA_DIR)/area.log $(AREA_DIR)/area.ys > /dev/null 2>&1 || { tail -20 $(AREA_DIR)/area.log; exit 1; }
 	@echo "leaf_soc$(if $(AREA_SRAM), with $(AREA_SRAM)), QPE_IF_COP=$(AREA_COP), RAM0_EN=$(AREA_RAM0), RAM1_EN=$(AREA_RAM1), RAM1_MACRO=$(AREA_MACRO)"
 	@python3 scripts/area_report.py $(AREA_DIR)/area.log --depth $(AREA_DEPTH)
+
+syn-check:
+	@mkdir -p $(SYNC_DIR)
+	@$(GHDL) -i --workdir=$(SYNC_DIR) $(AREA_FILES)
+	@$(GHDL) -m --workdir=$(SYNC_DIR) -Wno-binding -o $(SYNC_DIR)/leaf_soc leaf_soc > /dev/null
+	@for m in COP MMIO; do \
+	    cop=$$([ $$m = COP ] && echo true || echo false); \
+	    printf '%s\n' \
+	        "ghdl --workdir=$(SYNC_DIR) -gQPE_IF_COP=$$cop -gRAM1_EN=true -gRAM1_MACRO=true leaf_soc" \
+	        'hierarchy -top leaf_soc' 'proc' 'flatten' 'opt -full' \
+	        'select -assert-none t:$$dlatch t:$$adlatch t:$$sr t:$$dlatchsr' \
+	        'check -assert' 'stat' > $(SYNC_DIR)/$$m.ys; \
+	    yosys -m ghdl -q -l $(SYNC_DIR)/$$m.log $(SYNC_DIR)/$$m.ys > /dev/null 2>&1 || { tail -20 $(SYNC_DIR)/$$m.log; exit 1; }; \
+	    printf '%-5s %s %s sram_dp, %s memory bits\n' $$m \
+	        "$$(grep 'problems' $(SYNC_DIR)/$$m.log | tail -1)" \
+	        "$$(grep -E '^ +[0-9]+ +sram_dp$$' $(SYNC_DIR)/$$m.log | tail -1 | awk '{print $$1}')" \
+	        "$$(grep 'memory bits' $(SYNC_DIR)/$$m.log | tail -1 | awk '{print $$1}')"; \
+	done
 
 clean:
 	$(GHDL) clean --workdir=$(WORKDIR)

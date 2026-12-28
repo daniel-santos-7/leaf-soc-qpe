@@ -69,6 +69,7 @@ make verilog                                              # Verilog netlist in d
 make run-verilog PROGRAM=...                              # dist/leaf_soc.v with RAM1 on macros, in Icarus with the technology cell
 make area                                                 # per-module area estimate (needs Yosys with the GHDL plugin)
 make area-tech                                            # the same with RAM1 on the technology RAM
+make syn-check                                            # Yosys structural check of leaf_soc in both QPE_IF modes
 ```
 
 `make rtl-tar` packs the synthesisable sources, flat, with a `files.f` in analysis order:
@@ -85,3 +86,5 @@ The tarball holds no technology file. With `RAM1_MACRO=true`, each of the eight 
 `make run-verilog` converts with `RAM1_MACRO=1` and simulates `dist/leaf_soc.v` in Icarus Verilog with `tbs/leaf_soc_tb.v`, `TECH_DIR/sram_dp.v` and the memory compiler's Verilog model of the cell. `scripts/ram1_hex.py` splits `PROGRAM` into one file per macro, which `TECH_DIR/ram1_preload.vh` loads after reset; the testbench then sends `RAM1_JUMP_CMD` and prints the UART. It takes `PROGRAM`, `RUN_CYCLES` and `QPE_IF`. The cell model reports unknown inputs during the first reset cycle; they are harmless, since the preload comes after.
 
 `make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3). `make area` leaves RAM1 out unless `RAM1=1`; `make area-tech` puts it on macros, through `TECH_DIR/sram_dp.v` with the cell as a black box, unless `RAM1=0`.
+
+`make syn-check` synthesises `leaf_soc` with RAM1 on macros (`sram_dp` black boxes) in both `QPE_IF` modes and fails on a latch, a combinational loop or a multiply driven or undriven signal (`check -assert`). It prints, per mode, `0 problems`, `8 sram_dp` and the memory bits left in flip-flops.
