@@ -43,7 +43,7 @@ To build and simulate the project, ensure the following tools are installed:
 | `PROGRAM` | `sw/asm/hello-world/hello-world.bin` | `.bin` to run; also names the waveform and CSV outputs |
 | `RUN_CYCLES` | `500000` | Simulated cycles after load; CoreMark needs tens of millions |
 | `QPE_IF` | `COP` | `COP` or `MMIO` — see [Pulse Generator](qpe.md) |
-| `TECH_DIR` | `tech` | Directory with the technology sources for the `-tech` targets and `run-verilog` |
+| `TECH_DIR` | `tech` | Directory with the technology `sram_dp.v`, the cell model and the preload, for `run-verilog` and `area-tech` |
 | `WAVEFORM` | *(none)* | `ghw` or `fst`; written to `waves/<program>.<ext>` |
 | `SAMPLES` | *(none)* | `1` dumps every active I/Q sample to `waves/<program>.csv` as `cycle,sig_i,sig_q` |
 | `DBG` | *(none)* | `1` runs the debug bridge check (with `sw/c/hello_world`, ends with `DBG ok`) |
@@ -66,8 +66,7 @@ make -C sw run-quick                                      # build CoreMark + sim
 make -C sw upload BIN=./c/hello_world/hello_world.bin PORT=/dev/ttyUSB0
 make rtl-tar                                              # synthesisable sources in dist/leaf_soc_rtl.tar
 make verilog                                              # Verilog netlist in dist/leaf_soc.v
-make verilog-tech                                         # dist/leaf_soc.v with RAM1 on macros, plus dist/sram_dp_tech.v
-make run-verilog PROGRAM=...                              # both in Icarus with the cell's Verilog model
+make run-verilog PROGRAM=...                              # dist/leaf_soc.v with RAM1 on macros, in Icarus with the technology cell
 make area                                                 # per-module area estimate (needs Yosys with the GHDL plugin)
 make area-tech                                            # the same with RAM1 on the technology RAM
 ```
@@ -81,8 +80,8 @@ ghdl -a $(cat files.f) && ghdl --synth --out=none -gRAM1_EN=true -gRAM1_MACRO=tr
 
 The tarball holds no technology file. With `RAM1_MACRO=true`, each of the eight RAM1 macros is an `sram_dp` black box (`soc/sram_dp.vhdl` has its ports); the integrator supplies `sram_dp` for the target memory in the back-end flow. With `RAM1_MACRO=false` (default) RAM1 is flip-flops.
 
-`make verilog` converts the same sources with `ghdl --synth --out=verilog` into one hierarchical Verilog file with the top module `leaf_soc`. Generics are fixed at conversion: `QPE_IF` picks the interface (default `COP`), RAM1 is included unless `RAM1=0`, as flip-flops unless `RAM1_MACRO=1`, which leaves each macro as an `sram_dp` black box. `make verilog-tech` converts with `RAM1_MACRO=1` and also converts the technology `sram_dp` from `TECH_DIR` into `dist/sram_dp_tech.v`, which leaves the SRAM cell as a black box; that file follows the technology's licence terms, not this repository's.
+`make verilog` converts the same sources with `ghdl --synth --out=verilog` into one hierarchical Verilog file with the top module `leaf_soc`. Generics are fixed at conversion: `QPE_IF` picks the interface (default `COP`), RAM1 is included unless `RAM1=0`, as flip-flops unless `RAM1_MACRO=1`, which leaves each macro as an `sram_dp` black box.
 
-`make run-verilog` simulates the output of `make verilog-tech` in Icarus Verilog with `tbs/leaf_soc_tb.v` and the memory compiler's Verilog model of the cell, from `TECH_DIR`. `scripts/ram1_hex.py` splits `PROGRAM` into one file per macro, which `TECH_DIR/ram1_preload.vh` loads after reset; the testbench then sends `RAM1_JUMP_CMD` and prints the UART. It takes `PROGRAM`, `RUN_CYCLES` and `QPE_IF`. The cell model reports unknown inputs during the first reset cycle; they are harmless, since the preload comes after.
+`make run-verilog` converts with `RAM1_MACRO=1` and simulates `dist/leaf_soc.v` in Icarus Verilog with `tbs/leaf_soc_tb.v`, `TECH_DIR/sram_dp.v` and the memory compiler's Verilog model of the cell. `scripts/ram1_hex.py` splits `PROGRAM` into one file per macro, which `TECH_DIR/ram1_preload.vh` loads after reset; the testbench then sends `RAM1_JUMP_CMD` and prints the UART. It takes `PROGRAM`, `RUN_CYCLES` and `QPE_IF`. The cell model reports unknown inputs during the first reset cycle; they are harmless, since the preload comes after.
 
-`make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3). `make area` leaves RAM1 out unless `RAM1=1`; `make area-tech` puts it on the technology RAM unless `RAM1=0`.
+`make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3). `make area` leaves RAM1 out unless `RAM1=1`; `make area-tech` puts it on macros, through `TECH_DIR/sram_dp.v` with the cell as a black box, unless `RAM1=0`.
