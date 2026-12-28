@@ -28,23 +28,23 @@ TBS_SRC  = $(UART_TBS) $(QPE_TBS) $(SOC_TBS) $(TECH_SRC)
 
 TECH_SYN  = $(addprefix $(TECH_DIR)/,$(shell cat $(TECH_DIR)/syn.f 2>/dev/null))
 RTL_TECH  = $(if $(filter TECH,$(RAM)),$(TECH_SYN))
+RTL_PLAIN = $(filter-out ./soc/sram_dp.vhdl,$(RTL_SRC))
 RTL_TOP  ?= $(if $(filter TECH,$(RAM)),leaf_soc_tech,leaf_soc)
 RTL_WORK  = $(DISTDIR)/work
 VLOG_WORK = $(DISTDIR)/vlog
 VLOG_COP  = $(if $(filter MMIO,$(QPE_IF)),false,true)
 VLOG_RAM1 = $(if $(filter 0,$(RAM1)),false,true)
-RTL_FILES = $(patsubst ./%,%,$(RTL_SRC) $(RTL_TECH))
+VLOG_MACRO = $(if $(filter 1,$(RAM1_MACRO)),true,false)
+RTL_FILES = $(patsubst ./%,%,$(if $(RTL_TECH),$(RTL_SRC) $(RTL_TECH),$(RTL_PLAIN)))
 
 AREA_DIR   = $(WORKDIR)/area
 AREA_DEPTH ?= 3
 AREA_COP   = $(if $(filter MMIO,$(QPE_IF)),false,true)
 AREA_RAM0  = $(if $(filter 0,$(RAM0)),false,true)
 AREA_RAM1  = $(if $(filter 0,$(RAM1)),false,$(if $(filter 1,$(RAM1)),true,$(if $(filter TECH,$(RAM)),true,false)))
+AREA_MACRO = $(if $(filter TECH,$(RAM)),true,false)
 
 ifneq ($(filter area,$(MAKECMDGOALS)),)
-ifeq ($(RAM),MACRO)
-$(error area: RAM=MACRO has no synthesisable macro, use BEHAV or TECH)
-endif
 ifeq ($(RAM)$(RTL_TECH),TECH)
 $(error area: RAM=TECH needs $(TECH_DIR)/syn.f)
 endif
@@ -66,28 +66,29 @@ PROGRAM       ?= sw/asm/hello-world/hello-world.bin
 RAM_INIT_FILE = $(if $(filter 1,$(BOOT_RAM0)),,$(PROGRAM))
 RUN_CYCLES    ?= 500000
 QPE_IF        ?= COP
-RAM           ?= BEHAV
+RAM           ?= SIM
 
 ifneq ($(origin WGEN_IF),undefined)
 $(error WGEN_IF was renamed to QPE_IF)
 endif
 
-ifeq ($(RAM),BEHAV)
+ifeq ($(RAM),SIM)
 TOP_UNIT = leaf_soc_tb_sim
-else ifeq ($(RAM),MACRO)
-TOP_UNIT = leaf_soc_tb_macro
 else ifeq ($(RAM),TECH)
 TOP_UNIT = leaf_soc_tb_tech
 ifeq ($(TECH_SRC),)
 $(error RAM=TECH needs the technology sources in $(TECH_DIR))
 endif
 else
-$(error RAM must be BEHAV, MACRO or TECH, got '$(RAM)')
+$(error RAM must be SIM or TECH, got '$(RAM)')
 endif
 
 ifeq ($(filter rtl-tar rtl-tar-tech verilog verilog-tech area clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
 $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
+endif
+ifeq ($(RAM1_MACRO)$(BOOT_RAM0),0)
+$(error RAM1_MACRO=0 has no preload, add BOOT_RAM0=1)
 endif
 ifeq ($(RAM0),0)
 ifneq ($(filter 1,$(BOOT_RAM0) $(DBG) $(ROLE) $(COLL)),)
@@ -118,6 +119,7 @@ GHDLXOPTS += $(if $(filter 1,$(TRAP)),-gTRAP_TEST=true,)
 GHDLXOPTS += $(if $(filter 1,$(COLL)),-gCOLL_TEST=true,)
 GHDLXOPTS += $(if $(filter 0,$(RAM0)),-gRAM0_EN=false,)
 GHDLXOPTS += $(if $(filter 0,$(RAM1)),-gRAM1_EN=false,)
+GHDLXOPTS += $(if $(filter 0,$(RAM1_MACRO)),-gRAM1_MACRO=false,)
 
 $(WORKDIR) $(WAVESDIR):
 	mkdir -p $@
@@ -163,7 +165,7 @@ plot: run $(PLOT_VENV)/bin/python3
 rtl-tar: $(DISTDIR)/leaf_soc_rtl.tar
 rtl-tar-tech: $(DISTDIR)/leaf_soc_tech_rtl.tar
 
-$(DISTDIR)/leaf_soc_rtl.tar: $(RTL_SRC)
+$(DISTDIR)/leaf_soc_rtl.tar: $(RTL_PLAIN)
 $(DISTDIR)/leaf_soc_tech_rtl.tar: $(RTL_SRC) $(TECH_SYN)
 
 $(DISTDIR)/%_rtl.tar:
@@ -193,10 +195,10 @@ $(DISTDIR)/%.v: $(DISTDIR)/%_rtl.tar FORCE
 	@mkdir -p $(VLOG_WORK)
 	@tar -xf $< -C $(VLOG_WORK)
 	@cd $(VLOG_WORK) && $(GHDL) -a $$(cat files.f)
-	@cd $(VLOG_WORK) && $(GHDL) --synth --out=verilog -gQPE_IF_COP=$(VLOG_COP) -gRAM1_EN=$(VLOG_RAM1) $* > out.v 2> synth.log || { tail -20 synth.log; exit 1; }
+	@cd $(VLOG_WORK) && $(GHDL) --synth --out=verilog -gQPE_IF_COP=$(VLOG_COP) -gRAM1_EN=$(VLOG_RAM1) -gRAM1_MACRO=$(if $(filter leaf_soc_tech,$*),true,$(VLOG_MACRO)) $* > out.v 2> synth.log || { tail -20 synth.log; exit 1; }
 	@mv $(VLOG_WORK)/out.v $@
 	@rm -rf $(VLOG_WORK)
-	@echo "$@: QPE_IF_COP=$(VLOG_COP), RAM1_EN=$(VLOG_RAM1), $$(grep -c '^module' $@) modules"
+	@echo "$@: QPE_IF_COP=$(VLOG_COP), RAM1_EN=$(VLOG_RAM1), RAM1_MACRO=$(if $(filter leaf_soc_tech,$*),true,$(VLOG_MACRO)), $$(grep -c '^module' $@) modules"
 
 area:
 	@rm -rf $(AREA_DIR)
@@ -208,10 +210,10 @@ area:
 	done
 	@$(GHDL) -a --workdir=$(AREA_DIR) $$(cat $(AREA_DIR)/order.txt)
 	@printf '%s\n' \
-	    "ghdl --workdir=$(AREA_DIR) -gQPE_IF_COP=$(AREA_COP) -gRAM0_EN=$(AREA_RAM0) -gRAM1_EN=$(AREA_RAM1) $(RTL_TOP)" \
+	    "ghdl --workdir=$(AREA_DIR) -gQPE_IF_COP=$(AREA_COP) -gRAM0_EN=$(AREA_RAM0) -gRAM1_EN=$(AREA_RAM1) -gRAM1_MACRO=$(AREA_MACRO) $(RTL_TOP)" \
 	    'hierarchy -top leaf_soc' 'synth -top leaf_soc' 'abc -g cmos2' 'opt_clean' 'stat' > $(AREA_DIR)/area.ys
 	@yosys -m ghdl -q -l $(AREA_DIR)/area.log $(AREA_DIR)/area.ys > /dev/null 2>&1 || { tail -20 $(AREA_DIR)/area.log; exit 1; }
-	@echo "$(RTL_TOP), QPE_IF_COP=$(AREA_COP), RAM0_EN=$(AREA_RAM0), RAM1_EN=$(AREA_RAM1)"
+	@echo "$(RTL_TOP), QPE_IF_COP=$(AREA_COP), RAM0_EN=$(AREA_RAM0), RAM1_EN=$(AREA_RAM1), RAM1_MACRO=$(AREA_MACRO)"
 	@python3 scripts/area_report.py $(AREA_DIR)/area.log --depth $(AREA_DEPTH)
 
 clean:

@@ -43,7 +43,7 @@ To build and simulate the project, ensure the following tools are installed:
 | `PROGRAM` | `sw/asm/hello-world/hello-world.bin` | `.bin` to run; also names the waveform and CSV outputs |
 | `RUN_CYCLES` | `500000` | Simulated cycles after load; CoreMark needs tens of millions |
 | `QPE_IF` | `COP` | `COP` or `MMIO` — see [Pulse Generator](qpe.md) |
-| `RAM` | `BEHAV` | `BEHAV`, `MACRO` or `TECH` — see [Memory](memory.md#macro-based-ram) |
+| `RAM` | `SIM` | RAM1 cell model: `SIM` or `TECH` — see [Memory](memory.md#macro-based-ram) |
 | `TECH_DIR` | `tech` | Directory with the technology sources for `RAM=TECH` |
 | `WAVEFORM` | *(none)* | `ghw` or `fst`; written to `waves/<program>.<ext>` |
 | `SAMPLES` | *(none)* | `1` dumps every active I/Q sample to `waves/<program>.csv` as `cycle,sig_i,sig_q` |
@@ -54,6 +54,7 @@ To build and simulate the project, ensure the following tools are installed:
 | `BOOT_RAM0` | *(none)* | `1` uploads `PROGRAM` over the UART into RAM0 and starts it there, instead of preloading RAM1 (slow) |
 | `RAM0` | *(none)* | `0` builds the SoC without RAM0; refused with `BOOT_RAM0`, `DBG`, `ROLE` or `COLL` |
 | `RAM1` | *(none)* | `0` builds the SoC without RAM1; needs `BOOT_RAM0=1` |
+| `RAM1_MACRO` | *(none)* | `0` builds RAM1 from flip-flops instead of macros; it is not preloaded, so it needs `BOOT_RAM0=1` |
 
 `make clean` drops `work/` and `waves/`. Adding a source is picked up automatically, but renaming or deleting one needs a `make clean`.
 
@@ -80,6 +81,6 @@ ghdl -a $(cat files.f) && ghdl --synth --out=none leaf_soc
 
 `make rtl-tar-tech` builds `dist/leaf_soc_tech_rtl.tar` with the technology files listed in `TECH_DIR/syn.f` and the top `leaf_soc_tech`; it follows the technology's licence terms, not this repository's.
 
-`make verilog` converts the same sources with `ghdl --synth --out=verilog` into one hierarchical Verilog file with the top module `leaf_soc`. Generics are fixed at conversion: `QPE_IF` picks the interface (default `COP`), RAM1 is included unless `RAM1=0`. `make verilog-tech` does the same from the technology sources and leaves the SRAM cell as a black box.
+`make verilog` converts the same sources with `ghdl --synth --out=verilog` into one hierarchical Verilog file with the top module `leaf_soc`. Generics are fixed at conversion: `QPE_IF` picks the interface (default `COP`), RAM1 is included unless `RAM1=0`, as flip-flops unless `RAM1_MACRO=1`, which leaves each macro as an `sram_dp` black box. `make verilog-tech` does the same from the technology sources and leaves the SRAM cell as a black box.
 
 `make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3).

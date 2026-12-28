@@ -19,7 +19,8 @@ entity leaf_soc_tb is
         TRAP_TEST      : boolean := false;
         COLL_TEST      : boolean := false;
         RAM0_EN        : boolean := true;
-        RAM1_EN        : boolean := true
+        RAM1_EN        : boolean := true;
+        RAM1_MACRO     : boolean := true
     );
 end entity leaf_soc_tb;
 
@@ -85,7 +86,8 @@ begin
     uut: leaf_soc generic map (
         QPE_IF_COP  => QPE_IF_COP,
         RAM0_EN     => RAM0_EN,
-        RAM1_EN     => RAM1_EN
+        RAM1_EN     => RAM1_EN,
+        RAM1_MACRO  => RAM1_MACRO
     ) port map (
         clk     => clk,
         rst_n   => rst_n,

@@ -42,7 +42,7 @@ package leaf_soc_pkg is
 
     constant DBG_ID : std_logic_vector(SOC_DATA_WIDTH-1 downto 0) := x"4C454146";
 
-    component wb_ram_dp is
+    component wb_ram_dp_macro is
         generic (
             BITS : natural := 15
         );
@@ -65,7 +65,7 @@ package leaf_soc_pkg is
             stall_b_o : out std_logic;
             dat_b_o : out std_logic_vector(31 downto 0)
         );
-    end component wb_ram_dp;
+    end component wb_ram_dp_macro;
 
     component sram_dp is
         generic (
@@ -94,7 +94,8 @@ package leaf_soc_pkg is
         generic (
             QPE_IF_COP  : boolean := true;
             RAM0_EN     : boolean := true;
-            RAM1_EN     : boolean := false
+            RAM1_EN     : boolean := false;
+            RAM1_MACRO  : boolean := false
         );
         port (
             clk     : in  std_logic;

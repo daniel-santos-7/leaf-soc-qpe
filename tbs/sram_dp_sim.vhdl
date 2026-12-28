@@ -8,6 +8,7 @@
 library IEEE;
 use IEEE.std_logic_1164.all;
 use IEEE.numeric_std.all;
+use work.leaf_soc_tb_pkg.all;
 
 architecture sim of sram_dp is
 
@@ -22,6 +23,46 @@ architecture sim of sram_dp is
     signal q_reg_a : word_t := WORD_X;
     signal q_reg_b : word_t := WORD_X;
 
+    constant PATH : string := sram_dp'path_name;
+
+    impure function path_has (key : string) return natural is
+    begin
+        for i in PATH'low to PATH'high - key'length + 1 loop
+            if PATH(i to i + key'length - 1) = key then
+                return i + key'length;
+            end if;
+        end loop;
+        return 0;
+    end function path_has;
+
+    impure function path_bank return natural is
+        variable i    : natural;
+        variable bank : natural := 0;
+    begin
+        i := path_has("macros(");
+        assert i /= 0
+            report "sram_dp(sim): " & PATH & " is not inside wb_ram_dp_macro, no preload"
+            severity warning;
+        if i /= 0 then
+            while PATH(i) /= ')' loop
+                bank := 10 * bank + character'pos(PATH(i)) - character'pos('0');
+                i := i + 1;
+            end loop;
+        end if;
+        return bank;
+    end function path_bank;
+
+    impure function path_half return natural is
+    begin
+        if path_has("macro_hi") /= 0 then
+            return 1;
+        end if;
+        return 0;
+    end function path_half;
+
+    constant BANK : natural := path_bank;
+    constant HALF : natural := path_half;
+
     impure function init_mem return mem_t is
         type char_file_t is file of character;
         file     f      : char_file_t;
@@ -30,13 +71,10 @@ architecture sim of sram_dp is
         variable pos    : natural := 0;
         variable word   : natural;
         variable lane   : natural;
-        variable mem    : mem_t := (others => WORD_X);
+        variable mem    : mem_t;
     begin
-        if INIT_FILE = "" then
-            return mem;
-        end if;
         mem := (others => (others => '0'));
-        file_open(status, f, INIT_FILE, read_mode);
+        file_open(status, f, PROGRAM_FILE, read_mode);
         if status /= open_ok then
             return mem;
         end if;
@@ -44,7 +82,7 @@ architecture sim of sram_dp is
             read(f, c);
             word := pos / (2*BYTES);
             lane := pos mod (2*BYTES);
-            if word / WORDS = INIT_BANK and lane / BYTES = INIT_HALF then
+            if word / WORDS = BANK and lane / BYTES = HALF then
                 mem(word mod WORDS)(8*(lane mod BYTES)+7 downto 8*(lane mod BYTES)) :=
                     std_logic_vector(to_unsigned(character'pos(c), 8));
             end if;
