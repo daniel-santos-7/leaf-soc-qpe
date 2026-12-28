@@ -43,8 +43,7 @@ To build and simulate the project, ensure the following tools are installed:
 | `PROGRAM` | `sw/asm/hello-world/hello-world.bin` | `.bin` to run; also names the waveform and CSV outputs |
 | `RUN_CYCLES` | `500000` | Simulated cycles after load; CoreMark needs tens of millions |
 | `QPE_IF` | `COP` | `COP` or `MMIO` — see [Pulse Generator](qpe.md) |
-| `RAM` | `SIM` | RAM1 cell model: `SIM` or `TECH` — see [Memory](memory.md#macro-based-ram) |
-| `TECH_DIR` | `tech` | Directory with the technology sources for `RAM=TECH` |
+| `TECH_DIR` | `tech` | Directory with the technology sources for the `-tech` targets and `run-verilog` |
 | `WAVEFORM` | *(none)* | `ghw` or `fst`; written to `waves/<program>.<ext>` |
 | `SAMPLES` | *(none)* | `1` dumps every active I/Q sample to `waves/<program>.csv` as `cycle,sig_i,sig_q` |
 | `DBG` | *(none)* | `1` runs the debug bridge check (with `sw/c/hello_world`, ends with `DBG ok`) |
@@ -71,6 +70,7 @@ make verilog                                              # Verilog netlist in d
 make verilog-tech                                         # with the technology RAM, in dist/leaf_soc_tech.v
 make run-verilog PROGRAM=...                              # dist/leaf_soc_tech.v in Icarus with the cell's Verilog model
 make area                                                 # per-module area estimate (needs Yosys with the GHDL plugin)
+make area-tech                                            # the same with RAM1 on the technology RAM
 ```
 
 `make rtl-tar` packs the synthesisable sources, flat, with a `files.f` in analysis order:
@@ -86,4 +86,4 @@ ghdl -a $(cat files.f) && ghdl --synth --out=none leaf_soc
 
 `make run-verilog` simulates the converted SoC (`make verilog-tech`) in Icarus Verilog with `tbs/leaf_soc_tb.v` and the memory compiler's Verilog model of the cell, from `TECH_DIR`. `scripts/ram1_hex.py` splits `PROGRAM` into one file per macro, which `TECH_DIR/ram1_preload.vh` loads after reset; the testbench then sends `RAM1_JUMP_CMD` and prints the UART. It takes `PROGRAM`, `RUN_CYCLES` and `QPE_IF`. The cell model reports unknown inputs during the first reset cycle; they are harmless, since the preload comes after.
 
-`make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3).
+`make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3). `make area` leaves RAM1 out unless `RAM1=1`; `make area-tech` puts it on the technology RAM unless `RAM1=0`.

@@ -44,17 +44,10 @@ A program that wants its own handler writes `mtvec`.
 ## Macro-based RAM
 Two entities with the same ports implement a RAM: `wb_ram_dp` infers the array (flip-flops), and `wb_ram_dp_macro` builds RAM1's 32 KB from eight 2048 × 16 dual-port SRAM macros (four banks by two halves). RAM0 always uses `wb_ram_dp`: at 1 KB it is smaller than one macro. For RAM1 the `leaf_soc` generic `RAM1_MACRO` chooses: `false` (default) infers it, `true` uses the macros. The testbench sets `RAM1_MACRO => true`.
 
-The macros are reached through `sram_dp` (`soc/sram_dp.vhdl`), a technology-neutral synchronous SRAM interface. `tbs/sram_dp_sim.vhdl` models it for simulation and preloads each macro with its part of the program. Synthesised without a technology architecture, `sram_dp` is a black box. The technology architecture, which maps it onto a real macro, is not in this repository: it comes from a memory compiler under NDA and lives in `TECH_DIR` (default `tech/`, gitignored), together with the configurations that use it.
+The macros are reached through `sram_dp` (`soc/sram_dp.vhdl`), a technology-neutral synchronous SRAM interface. `tbs/sram_dp_sim.vhdl` models it for simulation and preloads each macro with its part of the program. Synthesised without a technology architecture, `sram_dp` is a black box. The technology architecture, which maps it onto a real macro, is not in this repository: it comes from a memory compiler under NDA and lives in `TECH_DIR` (default `tech/`, gitignored), with the configuration `leaf_soc_tech` and the compiler's Verilog model of the cell.
 
-`RAM` picks the model the testbench binds to each macro:
-
-| `RAM` | Top | Macro |
-|-------|-----|-------|
-| `SIM` | `leaf_soc_tb_sim` | `sram_dp(sim)` |
-| `TECH` | `leaf_soc_tb_tech` | the technology architecture |
-
-For synthesis with macros, use the configuration `leaf_soc_tech` from `TECH_DIR`; it leaves the macro cell unbound, as a black box.
+The VHDL testbench always simulates the macros with `sram_dp(sim)`. With the real cell, simulate the converted SoC with `make run-verilog` ([Simulation](simulation.md)). For synthesis with macros, use the configuration `leaf_soc_tech` from `TECH_DIR`; it leaves the macro cell unbound, as a black box.
 
 A store on port A and a fetch on port B of the same word in the same cycle would leave the fetch undefined in a macro. `wb_ram_dp_macro` delays the store by one cycle instead (port A stalls), so the fetch sees the old word. Code written at run time must be jumped to before it runs; `FENCE.I` is a no-op on this core ([leaf#8](https://github.com/daniel-santos-7/leaf/issues/8)).
 
-`sw/c/ram_test` checks RAM1 end to end and prints `checksum 52E41464`, `errors 00000000` under every `RAM` (about 6M cycles).
+`sw/c/ram_test` checks RAM1 end to end and prints `checksum 52E41464`, `errors 00000000` (about 6M cycles).
