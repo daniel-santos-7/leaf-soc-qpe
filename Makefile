@@ -60,10 +60,6 @@ RAM_INIT_FILE = $(if $(filter 1,$(BOOT_RAM0)),,$(PROGRAM))
 RUN_CYCLES    ?= 500000
 QPE_IF        ?= COP
 
-ifneq ($(origin WGEN_IF),undefined)
-$(error WGEN_IF was renamed to QPE_IF)
-endif
-
 TOP_UNIT = leaf_soc_tb
 TB_EXE   = $(WORKDIR)/$(TOP_UNIT)
 
