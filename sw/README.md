@@ -8,7 +8,7 @@ Programs for the Leaf SoC, in C (`c/`) and assembly (`asm/`), plus the CoreMark 
 
 | Folder | Description |
 |--------|-------------|
-| [`boot`](asm/boot/) | Boot ROM: UART loader and trap handler; generates `boot_pkg.vhd` for `soc/` |
+| [`boot`](asm/boot/) | Boot ROM: UART loader and trap handler; generates `boot_pkg.vhd` for `rtl/soc/` |
 | [`coll-test`](asm/coll-test/) | RAM1 store/fetch collision check (`COLL=1`) |
 | [`gpio-test`](asm/gpio-test/) | GPIO registers |
 | [`hello-world`](asm/hello-world/) | Prints a line over the UART; the default `PROGRAM` |

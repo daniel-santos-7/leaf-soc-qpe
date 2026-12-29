@@ -49,9 +49,9 @@ SYNC_DIR  = $(WORKDIR)/syncheck
 TECH_SRAM = $(TECH_DIR)/sram_dp.v
 
 RTL_SRC = $(wildcard ips/cpu/rtl/*.vhdl) $(wildcard ips/uart/rtl/*.vhd) $(wildcard ips/qpe/rtl/*.vhd) \
-          $(wildcard ips/gpio/rtl/*.vhd) $(wildcard ips/spi/rtl/*.vhdl) $(wildcard cpu/*.vhd) $(wildcard soc/*.vhd)
+          $(wildcard ips/gpio/rtl/*.vhd) $(wildcard ips/spi/rtl/*.vhdl) $(wildcard rtl/cpu/*.vhd) $(wildcard rtl/soc/*.vhd)
 TBS_SRC = $(wildcard ips/uart/tbs/*.vhd) $(wildcard tbs/*.vhdl)
-RTL_PLAIN = $(filter-out soc/sram_dp.vhd,$(RTL_SRC))
+RTL_PLAIN = $(filter-out rtl/soc/sram_dp.vhd,$(RTL_SRC))
 
 ifneq ($(filter run-verilog area-tech,$(MAKECMDGOALS)),)
 ifeq ($(wildcard $(TECH_SRAM)),)
@@ -178,7 +178,7 @@ syn-check: $(SYNC_DIR)/report.txt
 
 boot:
 	@$(MAKE) -s -C sw/asm/boot
-	@cmp -s sw/asm/boot/boot_pkg.vhd soc/boot_pkg.vhd || cp sw/asm/boot/boot_pkg.vhd soc/boot_pkg.vhd
+	@cmp -s sw/asm/boot/boot_pkg.vhd rtl/soc/boot_pkg.vhd || cp sw/asm/boot/boot_pkg.vhd rtl/soc/boot_pkg.vhd
 
 clean:
 	rm -rf $(WORKDIR) $(WAVESDIR) $(DISTDIR)

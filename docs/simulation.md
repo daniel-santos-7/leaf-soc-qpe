@@ -64,7 +64,7 @@ make -C ips/cpu/verif/tests compare                       # CPU differential sui
 make -C ips/qpe run                                       # pulse generator IP testbench
 make -C sw run-quick                                      # build CoreMark + simulate, log to sw/logs/
 make -C sw upload BIN=./c/hello-world/hello-world.bin PORT=/dev/ttyUSB0
-make boot                                                 # rebuild the boot ROM from sw/asm/boot into soc/boot_pkg.vhd
+make boot                                                 # rebuild the boot ROM from sw/asm/boot into rtl/soc/boot_pkg.vhd
 make dist/leaf_soc_rtl.tar                                # synthesisable sources, flat, with files.f
 make verilog                                              # Verilog netlist in dist/leaf_soc.v
 make run-verilog PROGRAM=...                              # dist/leaf_soc.v with RAM1 on macros, in Icarus with the technology cell
@@ -80,7 +80,7 @@ mkdir rtl && tar -xf dist/leaf_soc_rtl.tar -C rtl && cd rtl
 ghdl -a $(cat files.f) && ghdl --synth --out=none -gRAM1_EN=true -gRAM1_MACRO=true leaf_soc
 ```
 
-The tarball holds no technology file. With `RAM1_MACRO=true`, each of the eight RAM1 macros is an `sram_dp` black box (`soc/sram_dp.vhd` has its ports); the integrator supplies `sram_dp` for the target memory in the back-end flow. With `RAM1_MACRO=false` (default) RAM1 is flip-flops.
+The tarball holds no technology file. With `RAM1_MACRO=true`, each of the eight RAM1 macros is an `sram_dp` black box (`rtl/soc/sram_dp.vhd` has its ports); the integrator supplies `sram_dp` for the target memory in the back-end flow. With `RAM1_MACRO=false` (default) RAM1 is flip-flops.
 
 `make verilog` converts the same sources with `ghdl --synth --out=verilog` into one hierarchical Verilog file with the top module `leaf_soc`. Generics are fixed at conversion: `QPE_IF` picks the interface (default `COP`), RAM1 is included unless `RAM1=0`, as flip-flops unless `RAM1_MACRO=1`, which leaves each macro as an `sram_dp` black box.
 
