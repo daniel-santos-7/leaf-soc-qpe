@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 SCRIPT = [
-    "ghdl --workdir={workdir} -gQPE_IF_COP={cop} -gRAM1_EN=true -gRAM1_MACRO=true leaf_soc",
+    "ghdl --workdir={libdir} -gQPE_IF_COP={cop} -gRAM1_EN=true -gRAM1_MACRO=true leaf_soc",
     "hierarchy -top leaf_soc",
     "proc",
     "flatten",
@@ -28,12 +28,12 @@ def last(pattern, text):
 
 
 def main():
-    workdir = sys.argv[1]
+    libdir, workdir = sys.argv[1], sys.argv[2]
     for mode, cop in (("COP", "true"), ("MMIO", "false")):
         ys = f"{workdir}/{mode}.ys"
         log = f"{workdir}/{mode}.log"
         with open(ys, "w") as f:
-            f.write("\n".join(SCRIPT).format(workdir=workdir, cop=cop) + "\n")
+            f.write("\n".join(SCRIPT).format(libdir=libdir, cop=cop) + "\n")
         result = subprocess.run(["yosys", "-m", "ghdl", "-q", "-l", log, ys],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         with open(log) as f:
