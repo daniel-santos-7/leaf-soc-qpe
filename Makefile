@@ -80,13 +80,8 @@ $(WORKDIR) $(WAVESDIR) $(DISTDIR) $(AREA_DIR) $(SYNC_DIR) $(VSIM_DIR):
 
 FORCE:
 
-$(ORDER): $(RTL_PLAIN) | $(WORKDIR)
-	@rm -rf $(ORDER_DIR)
-	@mkdir -p $(ORDER_DIR)
-	@$(GHDL) -i --workdir=$(ORDER_DIR) $(RTL_PLAIN)
-	@$(GHDL) --elab-order -Wno-binding --workdir=$(ORDER_DIR) leaf_soc > $@.tmp
-	@for f in $(RTL_PLAIN); do grep -qxF "$$f" $@.tmp || echo "$$f" >> $@.tmp; done
-	@mv $@.tmp $@
+$(ORDER): $(RTL_PLAIN) scripts/rtl_order.sh | $(WORKDIR)
+	@sh scripts/rtl_order.sh $@ $(ORDER_DIR) $(RTL_PLAIN)
 
 $(RTL_LIB): $(ORDER)
 	@rm -rf $(RTL_DIR)
@@ -112,26 +107,14 @@ $(TB_EXE): $(WORKDIR)/.import
 	@$(GHDL) -m $(GHDLFLAGS) -o $@ $(TOP_UNIT)
 	@touch $@
 
-$(WORKDIR)/program.bin: $(RAM_INIT_FILE) FORCE | $(WORKDIR)
-	@if [ -n "$(RAM_INIT_FILE)" ]; then \
-	    cmp -s "$(RAM_INIT_FILE)" $@ || cp -f "$(RAM_INIT_FILE)" $@; \
-	else \
-	    rm -f $@; \
-	fi
+$(WORKDIR)/program.bin: $(RAM_INIT_FILE) scripts/write_if_changed.sh FORCE | $(WORKDIR)
+	@$(if $(RAM_INIT_FILE),sh scripts/write_if_changed.sh $@ < $(RAM_INIT_FILE),rm -f $@)
 
 run: $(TB_EXE) $(WORKDIR)/program.bin $(PROGRAM) | $(WAVESDIR)
 	@$(TB_EXE) $(GHDLXOPTS) $(TB_GENERICS)
 
-$(FLAT_DIR)/files.f: $(ORDER)
-	@rm -rf $(FLAT_DIR)
-	@mkdir -p $(FLAT_DIR)/lib
-	@for f in $$(cat $(ORDER)); do \
-	    b=$$(basename "$$f"); \
-	    if [ -e "$(FLAT_DIR)/$$b" ]; then echo "$@: duplicate file name $$b" >&2; exit 1; fi; \
-	    cp "$$f" "$(FLAT_DIR)/$$b"; \
-	    echo "$$b" >> $@.tmp; \
-	done
-	@mv $@.tmp $@
+$(FLAT_DIR)/files.f: $(ORDER) scripts/flatten.sh
+	@sh scripts/flatten.sh $(FLAT_DIR) $(ORDER)
 
 $(FLAT_LIB): $(FLAT_DIR)/files.f
 	@cd $(FLAT_DIR) && $(GHDL) -a --workdir=lib $$(cat files.f)
@@ -143,8 +126,8 @@ $(RTL_TAR): $(FLAT_LIB) | $(DISTDIR)
 VLOG_MACRO    = $(call on1,$(RAM1_MACRO))
 VLOG_GENERICS = -gQPE_IF_COP=$(COP) -gRAM1_EN=$(RAM1_EN) -gRAM1_MACRO=$(VLOG_MACRO)
 
-$(VLOG_CFG): FORCE | $(WORKDIR)
-	@echo "$(VLOG_GENERICS)" | cmp -s - $@ || echo "$(VLOG_GENERICS)" > $@
+$(VLOG_CFG): scripts/write_if_changed.sh FORCE | $(WORKDIR)
+	@echo "$(VLOG_GENERICS)" | sh scripts/write_if_changed.sh $@
 
 $(VLOG_OUT): $(FLAT_LIB) $(VLOG_CFG) | $(DISTDIR)
 	@cd $(FLAT_DIR) && $(GHDL) --synth --workdir=lib --out=verilog $(VLOG_GENERICS) leaf_soc > $(abspath $@).tmp 2> synth.log || { tail -20 synth.log; exit 1; }
@@ -173,8 +156,8 @@ AREA_YS = "ghdl --workdir=$(RTL_DIR) -gQPE_IF_COP=$(COP) -gRAM0_EN=$(RAM0_EN) -g
           "$(if $(AREA_SRAM),read_verilog -DSRAM_DP_BLACKBOX $(AREA_SRAM))" \
           'hierarchy -top leaf_soc' 'synth -top leaf_soc' 'abc -g cmos2' 'opt_clean' 'stat'
 
-$(AREA_LOGS:.log=.ys): FORCE | $(AREA_DIR)
-	@printf '%s\n' $(AREA_YS) | cmp -s - $@ || printf '%s\n' $(AREA_YS) > $@
+$(AREA_LOGS:.log=.ys): scripts/write_if_changed.sh FORCE | $(AREA_DIR)
+	@printf '%s\n' $(AREA_YS) | sh scripts/write_if_changed.sh $@
 
 $(AREA_LOGS): %.log: %.ys $(RTL_LIB)
 	@yosys -m ghdl -q -l $@.tmp $< > /dev/null 2>&1 || { tail -20 $@.tmp; exit 1; }
