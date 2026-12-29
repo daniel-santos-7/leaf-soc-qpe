@@ -25,7 +25,9 @@ RTL_PLAIN = $(filter-out ./soc/sram_dp.vhdl,$(RTL_SRC))
 RTL_FILES = $(patsubst ./%,%,$(RTL_PLAIN))
 ORDER     = $(WORKDIR)/order.txt
 ORDER_DIR = $(WORKDIR)/order
+RTL_TAR   = $(DISTDIR)/leaf_soc_rtl.tar
 RTL_WORK  = $(DISTDIR)/work
+VLOG_OUT  = $(DISTDIR)/leaf_soc.v
 VLOG_WORK = $(DISTDIR)/vlog
 VSIM_DIR  = $(WORKDIR)/vsim
 VLOG_RAM1 = $(if $(filter 0,$(RAM1)),false,true)
@@ -57,7 +59,7 @@ COP            = $(if $(filter MMIO,$(QPE_IF)),false,true)
 TOP_UNIT = leaf_soc_tb
 TB_EXE   = $(WORKDIR)/$(TOP_UNIT)
 
-ifeq ($(filter boot rtl-tar verilog area area-tech syn-check clean,$(MAKECMDGOALS)),)
+ifeq ($(filter boot $(RTL_TAR) verilog area area-tech syn-check clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
 $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
 endif
@@ -116,7 +118,7 @@ $(WORKDIR)/.make: $(WORKDIR)/.import $(WORKDIR)/program.bin
 	@$(GHDL) -m $(GHDLFLAGS) -o $(TB_EXE) $(TOP_UNIT)
 	@touch $@
 
-.PHONY: run run-verilog boot rtl-tar verilog area area-tech syn-check clean
+.PHONY: run run-verilog boot verilog area area-tech syn-check clean
 run: $(WORKDIR)/.make $(PROGRAM) | $(WAVESDIR)
 	@$(TB_EXE) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gRUN_CYCLES=$(RUN_CYCLES)
 
@@ -132,14 +134,12 @@ $(ORDER): $(RTL_PLAIN) | $(WORKDIR)
 	@for f in $(RTL_FILES); do grep -qxF "$$f" $@.tmp || echo "$$f" >> $@.tmp; done
 	@mv $@.tmp $@
 
-rtl-tar: $(DISTDIR)/leaf_soc_rtl.tar
-
-$(DISTDIR)/leaf_soc_rtl.tar: $(ORDER)
+$(RTL_TAR): $(ORDER)
 	@rm -rf $(RTL_WORK)
 	@mkdir -p $(RTL_WORK)/check $(RTL_WORK)/flat
 	@for f in $$(cat $(ORDER)); do \
 	    b=$$(basename "$$f"); \
-	    if [ -e "$(RTL_WORK)/flat/$$b" ]; then echo "rtl-tar: duplicate file name $$b" >&2; exit 1; fi; \
+	    if [ -e "$(RTL_WORK)/flat/$$b" ]; then echo "$@: duplicate file name $$b" >&2; exit 1; fi; \
 	    cp "$$f" "$(RTL_WORK)/flat/$$b"; \
 	    echo "$$b" >> $(RTL_WORK)/flat/files.f; \
 	done
@@ -148,23 +148,22 @@ $(DISTDIR)/leaf_soc_rtl.tar: $(ORDER)
 	@rm -rf $(RTL_WORK)
 	@echo "$@: $$(tar -tf $@ | wc -l) files"
 
-verilog: $(DISTDIR)/leaf_soc.v
 run-verilog: VLOG_MACRO = true
 
-$(DISTDIR)/leaf_soc.v: $(DISTDIR)/leaf_soc_rtl.tar FORCE
+verilog: $(RTL_TAR)
 	@rm -rf $(VLOG_WORK)
 	@mkdir -p $(VLOG_WORK)
 	@tar -xf $< -C $(VLOG_WORK)
 	@cd $(VLOG_WORK) && $(GHDL) -a $$(cat files.f)
 	@cd $(VLOG_WORK) && $(GHDL) --synth --out=verilog -gQPE_IF_COP=$(COP) -gRAM1_EN=$(VLOG_RAM1) -gRAM1_MACRO=$(VLOG_MACRO) leaf_soc > out.v 2> synth.log || { tail -20 synth.log; exit 1; }
-	@mv $(VLOG_WORK)/out.v $@
+	@mv $(VLOG_WORK)/out.v $(VLOG_OUT)
 	@rm -rf $(VLOG_WORK)
-	@echo "$@: QPE_IF_COP=$(COP), RAM1_EN=$(VLOG_RAM1), RAM1_MACRO=$(VLOG_MACRO), $$(grep -c '^module' $@) modules"
+	@echo "$(VLOG_OUT): QPE_IF_COP=$(COP), RAM1_EN=$(VLOG_RAM1), RAM1_MACRO=$(VLOG_MACRO), $$(grep -c '^module' $(VLOG_OUT)) modules"
 
-run-verilog: $(DISTDIR)/leaf_soc.v $(TECH_SRAM) $(PROGRAM)
+run-verilog: verilog $(TECH_SRAM) $(PROGRAM)
 	@mkdir -p $(VSIM_DIR)
 	@python3 scripts/ram1_hex.py $(PROGRAM) $(VSIM_DIR)
-	@iverilog -g2005 -DUNIT_DELAY -DRAM1_PRELOAD -I $(TECH_DIR) -o $(VSIM_DIR)/leaf_soc_tb.vvp tbs/leaf_soc_tb.v $(DISTDIR)/leaf_soc.v $(TECH_SRAM) $(TECH_DIR)/ram.v
+	@iverilog -g2005 -DUNIT_DELAY -DRAM1_PRELOAD -I $(TECH_DIR) -o $(VSIM_DIR)/leaf_soc_tb.vvp tbs/leaf_soc_tb.v $(VLOG_OUT) $(TECH_SRAM) $(TECH_DIR)/ram.v
 	@vvp -n $(VSIM_DIR)/leaf_soc_tb.vvp +cycles=$(RUN_CYCLES)
 
 area area-tech: $(ORDER)

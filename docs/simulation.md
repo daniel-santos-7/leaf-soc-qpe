@@ -65,7 +65,7 @@ make -C ips/qpe run                                       # pulse generator IP t
 make -C sw run-quick                                      # build CoreMark + simulate, log to sw/logs/
 make -C sw upload BIN=./c/hello-world/hello-world.bin PORT=/dev/ttyUSB0
 make boot                                                 # rebuild the boot ROM from sw/asm/boot into soc/boot_pkg.vhdl
-make rtl-tar                                              # synthesisable sources in dist/leaf_soc_rtl.tar
+make dist/leaf_soc_rtl.tar                                # synthesisable sources, flat, with files.f
 make verilog                                              # Verilog netlist in dist/leaf_soc.v
 make run-verilog PROGRAM=...                              # dist/leaf_soc.v with RAM1 on macros, in Icarus with the technology cell
 make area                                                 # per-module area estimate (needs Yosys with the GHDL plugin)
@@ -73,7 +73,7 @@ make area-tech                                            # the same with RAM1 o
 make syn-check                                            # Yosys structural check of leaf_soc in both QPE_IF modes
 ```
 
-`make rtl-tar` packs the synthesisable sources, flat, with a `files.f` in analysis order:
+`make dist/leaf_soc_rtl.tar` packs the synthesisable sources, flat, with a `files.f` in analysis order:
 
 ```bash
 mkdir rtl && tar -xf dist/leaf_soc_rtl.tar -C rtl && cd rtl
