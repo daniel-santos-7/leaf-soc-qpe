@@ -15,4 +15,4 @@ The GPIO is the [`wb-gpio`](https://github.com/daniel-santos-7/wb-gpio) IP (subm
 
 The pins leave `leaf_soc` as `gpio_i`, `gpio_o` and `gpio_oe` (1 = drive); the tri-state buffer belongs to the pads or the board. `irq_o` drives the CPU's external interrupt (`mip.MEIP`), the only interrupt source in the SoC. It stays high while any `IRQ_STATUS` bit is set, so a handler must clear the status before returning, and software must install its own `mtvec` handler to take it.
 
-Software: `sw/c/common/gpio.c`/`gpio.h` in C (added through `APP_SRC`) and `sw/asm/common/gpio.inc` in assembly, with one call per register and pin masks as arguments. The assembly macros use `t6` for the base. `sw/c/gpio_test` shows the full flow, interrupt included.
+Software: `sw/c/common/gpio.c`/`gpio.h` in C (added through `APP_SRC`) and `sw/asm/common/gpio.inc` in assembly, with one call per register and pin masks as arguments. The assembly macros use `t6` for the base. `sw/c/gpio-test` shows the full flow, interrupt included.

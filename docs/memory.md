@@ -50,4 +50,4 @@ The VHDL testbench always simulates the macros with `sram_dp(sim)`. With the rea
 
 A store on port A and a fetch on port B of the same word in the same cycle would leave the fetch undefined in a macro. With macros, `wb_ram_dp` delays the store by one cycle instead (port A stalls), so the fetch sees the old word. Code written at run time must be jumped to before it runs; `FENCE.I` is a no-op on this core ([leaf#8](https://github.com/daniel-santos-7/leaf/issues/8)).
 
-`sw/c/ram_test` checks RAM1 end to end and prints `checksum 52E41464`, `errors 00000000` (about 6M cycles).
+`sw/c/ram-test` checks RAM1 end to end and prints `checksum 52E41464`, `errors 00000000` (about 6M cycles).

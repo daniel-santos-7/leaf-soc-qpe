@@ -20,20 +20,20 @@ To build and simulate the project, ensure the following tools are installed:
 
 2. **Build the Software:**
    ```bash
-   make -C sw/c/hello_world
+   make -C sw/c/hello-world
    ```
 
 3. **Execute Simulation:**
    ```bash
-   make run PROGRAM=sw/c/hello_world/hello_world.bin
+   make run PROGRAM=sw/c/hello-world/hello-world.bin
    ```
 
    The program's UART TX is decoded to stdout, so `printf`/`uart_puts` is the primary debugging channel.
 
 4. **View Waveforms:**
    ```bash
-   make run PROGRAM=sw/c/hello_world/hello_world.bin WAVEFORM=ghw
-   gtkwave waves/hello_world.ghw
+   make run PROGRAM=sw/c/hello-world/hello-world.bin WAVEFORM=ghw
+   gtkwave waves/hello-world.ghw
    ```
 
 ## Makefile Variables
@@ -46,8 +46,8 @@ To build and simulate the project, ensure the following tools are installed:
 | `TECH_DIR` | `tech` | Directory with the technology `sram_dp.v`, the cell model and the preload, for `run-verilog` and `area-tech` |
 | `WAVEFORM` | *(none)* | `ghw` or `fst`; written to `waves/<program>.<ext>` |
 | `SAMPLES` | *(none)* | `1` dumps every active I/Q sample to `waves/<program>.csv` as `cycle,sig_i,sig_q` |
-| `DBG` | *(none)* | `1` runs the debug bridge check (with `sw/c/hello_world`, ends with `DBG ok`) |
-| `ROLE` | *(none)* | `1` runs the debug → XIP → debug role change check with `sw/c/role_test` (ends with `ROLE ok`) |
+| `DBG` | *(none)* | `1` runs the debug bridge check (with `sw/c/hello-world`, ends with `DBG ok`) |
+| `ROLE` | *(none)* | `1` runs the debug → XIP → debug role change check with `sw/c/role-test` (ends with `ROLE ok`) |
 | `COLL` | *(none)* | `1` runs the RAM1 store/fetch collision check with `sw/asm/coll-test` |
 | `TRAP` | *(none)* | `1` runs the boot ROM trap handler check with `sw/asm/trap-test` (ends with `TRAP ok`) |
 | `BOOT_RAM0` | *(none)* | `1` uploads `PROGRAM` over the UART into RAM0 and starts it there, instead of preloading RAM1 (slow) |
@@ -63,7 +63,7 @@ To build and simulate the project, ensure the following tools are installed:
 make -C ips/cpu/verif/tests compare                       # CPU differential suite (needs Spike)
 make -C ips/qpe run                                       # pulse generator IP testbench
 make -C sw run-quick                                      # build CoreMark + simulate, log to sw/logs/
-make -C sw upload BIN=./c/hello_world/hello_world.bin PORT=/dev/ttyUSB0
+make -C sw upload BIN=./c/hello-world/hello-world.bin PORT=/dev/ttyUSB0
 make rtl-tar                                              # synthesisable sources in dist/leaf_soc_rtl.tar
 make verilog                                              # Verilog netlist in dist/leaf_soc.v
 make run-verilog PROGRAM=...                              # dist/leaf_soc.v with RAM1 on macros, in Icarus with the technology cell

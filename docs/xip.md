@@ -24,4 +24,4 @@ The other bits read 0. Each field has a byte of its own, so a byte store changes
 
 A word takes `128 × (SCK_DIV + 1) + 4` cycles from request to `ACK` (260 with the defaults), so code in XIP runs about two orders of magnitude slower than from RAM. Once the flash and the board are known, software can speed it up through `SCK_DIV` and `CS_HIGH`.
 
-In simulation the flash model holds a copy of the program binary (512 KB, addresses wrap), so position-independent code at `0x90000000 + n` can also be called at `0x20000000 + n`. `sw/c/xip_test` does that and prints `XIP ram=0efff9dc xip=0efff9dc ok` in about 1M cycles.
+In simulation the flash model holds a copy of the program binary (512 KB, addresses wrap), so position-independent code at `0x90000000 + n` can also be called at `0x20000000 + n`. `sw/c/xip-test` does that and prints `XIP ram=0efff9dc xip=0efff9dc ok` in about 1M cycles.

@@ -17,7 +17,7 @@ Seven parameters, in the same order in both modes — CSR `0x7C0 + n` in COP, wo
 | 5 | DELAY | Inter-pulse delay in clock cycles (24-bit) |
 | 6 | TRIG  | Write bit 0 to fire; read for ready/valid status |
 
-Software has one API per interface: `sw/c/common/qpe.c`/`qpe.h` and `sw/asm/common/qpe.inc` for COP, `qpe_mmio.c`/`qpe_mmio.h` and `qpe_mmio.inc` for MMIO. A program names the one it needs in its Makefile. `rabi`, `ramsey`, `t1` and `qpe_demo` use `qpe`; `qpe_demo_mmio` and `qpe-pulse-test-mmio` are the MMIO versions and emit the same samples.
+Software has one API per interface: `sw/c/common/qpe.c`/`qpe.h` and `sw/asm/common/qpe.inc` for COP, `qpe_mmio.c`/`qpe_mmio.h` and `qpe_mmio.inc` for MMIO. A program names the one it needs in its Makefile. `rabi`, `ramsey`, `t1` and `qpe-demo` use `qpe`; `qpe-demo-mmio` and `qpe-pulse-test-mmio` are the MMIO versions and emit the same samples.
 
 A program only works on a SoC built for the same interface: an MMIO program on a COP SoC traps on IO1, and a COP program on an MMIO SoC emits nothing. `qpe_init()` and `qpe_mmio_init()` detect the mismatch and print a message instead; the pulse programs call them first.
 
