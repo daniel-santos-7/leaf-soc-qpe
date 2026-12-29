@@ -1,4 +1,4 @@
-# rabi_env: Envelope duration sweep, no UART
+# rabi-env: Envelope duration sweep, no UART
 # Sweeps ENV (envelope step) from slow to fast.
 # Fixed amplitude at half scale.
 

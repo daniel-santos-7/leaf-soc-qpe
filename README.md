@@ -28,7 +28,7 @@ This repository carries the SoC together with a **QPE** (Quantum Pulse Extension
 | [Debug Bridge](docs/debug-bridge.md) | SPI frames, commands, reply and `HALT` |
 | [Pulse Generator](docs/qpe.md) | COP and MMIO interfaces, registers, APIs, DAC port |
 | [Simulation](docs/simulation.md) | Dependencies, Makefile variables and targets |
-| [SoC IOs](docs/leaf_soc_io.md) | Ports of `leaf_soc` (in Portuguese) |
+| [SoC IOs](docs/leaf_soc_io.md) | Ports of `leaf_soc` |
 
 ## :file_folder: Project Structure
 
@@ -45,8 +45,8 @@ Needs GHDL, `riscv32-unknown-elf-gcc` and GNU Make.
 
 ```bash
 git submodule update --init --recursive
-make -C sw/c/hello_world
-make run PROGRAM=sw/c/hello_world/hello_world.bin
+make -C sw/c/hello-world
+make run PROGRAM=sw/c/hello-world/hello-world.bin
 ```
 
 The program's UART output is printed to stdout.

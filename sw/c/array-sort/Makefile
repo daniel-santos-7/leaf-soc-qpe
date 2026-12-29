@@ -1,2 +1,2 @@
-APP_EXE  = array_sort
+APP_EXE  = array-sort
 include ../common/common.mk

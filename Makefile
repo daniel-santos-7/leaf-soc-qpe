@@ -63,7 +63,7 @@ QPE_IF        ?= COP
 TOP_UNIT = leaf_soc_tb
 TB_EXE   = $(WORKDIR)/$(TOP_UNIT)
 
-ifeq ($(filter rtl-tar verilog area area-tech syn-check clean,$(MAKECMDGOALS)),)
+ifeq ($(filter boot rtl-tar verilog area area-tech syn-check clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
 $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
 endif
@@ -124,13 +124,17 @@ $(WORKDIR)/.make: $(WORKDIR)/.import $(WORKDIR)/program.bin
 	@$(GHDL) -m $(GHDLFLAGS) -o $(TB_EXE) $(TOP_UNIT)
 	@touch $@
 
-.PHONY: run run-verilog rtl-tar verilog area area-tech syn-check clean
+.PHONY: run run-verilog boot rtl-tar verilog area area-tech syn-check clean
 run: $(WORKDIR)/.make $(PROGRAM) | $(WAVESDIR)
 ifneq ($(RAM_INIT_FILE),)
 	@$(TB_EXE) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
 else
 	@$(TB_EXE) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gRUN_CYCLES=$(RUN_CYCLES)
 endif
+
+boot:
+	@$(MAKE) -s -C sw/asm/boot
+	@cmp -s sw/asm/boot/boot_pkg.vhdl soc/boot_pkg.vhdl || cp sw/asm/boot/boot_pkg.vhdl soc/boot_pkg.vhdl
 
 rtl-tar: $(DISTDIR)/leaf_soc_rtl.tar
 

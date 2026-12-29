@@ -30,7 +30,7 @@ clean:
 	$(MAKE) -C $(COREMARK_DIR) clean
 	rm -rf $(LOG_DIR)
 
-BIN    ?= ./c/hello_world/hello_world.bin
+BIN    ?= ./c/hello-world/hello-world.bin
 PORT   ?= /dev/ttyUSB0
 BAUD   ?= 115200
 

@@ -1,173 +1,111 @@
-# :computer: Ferramentas de programação
+# :computer: Software
 
-Este diretório apresenta recursos para programação do processador Leaf e alguns exemplos de softwares já desenvolvidos com a linguagem de programação C e Assembly.
+Programs for the Leaf SoC, in C (`c/`) and assembly (`asm/`), plus the CoreMark benchmark (`coremark/`) and the serial upload tool (`utils/`).
 
-## Lista de softwares testados
+## Programs
 
-Diretório   					| Descrição
-------------------------------- | -------------------------------
-[array_sort](/sw/array_sort/)  	| Algoritmo básico para ordenar um vetor
-[boot](/sw/asm/boot/)        	| Simples bootloader
-[coremak](/sw/coremark/)     	| Benchmark coremark
-[factorial](/sw/factorial)   	| Algoritmo para o cálculo de 10!
-[fibonacci](/sw/fibonacci/)   	| Algoritmo para gerar primeiros termos da serie de Fibonacci
-[tests_asm](/sw/tests_asm/)   	| Testes em assembly
+### Assembly (`asm/`)
 
-## Desenvolvimento de um programa em C
+| Folder | Description |
+|--------|-------------|
+| [`boot`](asm/boot/) | Boot ROM: UART loader and trap handler; generates `boot_pkg.vhdl` for `soc/` |
+| [`coll-test`](asm/coll-test/) | RAM1 store/fetch collision check (`COLL=1`) |
+| [`gpio-test`](asm/gpio-test/) | GPIO registers |
+| [`hello-world`](asm/hello-world/) | Prints a line over the UART; the default `PROGRAM` |
+| [`iq-pulse`](asm/iq-pulse/) | One DRAG-corrected I/Q pulse through the QPE CSRs |
+| [`pulse-gen`](asm/pulse-gen/) | Qubit-control pulse sequence through the QPE CSRs |
+| [`qpe-pulse-test`](asm/qpe-pulse-test/) | Pulse samples check, COP interface (`SAMPLES=1`) |
+| [`qpe-pulse-test-mmio`](asm/qpe-pulse-test-mmio/) | The same samples through the MMIO interface (`QPE_IF=MMIO`) |
+| [`qpe-test`](asm/qpe-test/) | QPE CSRs and wait check |
+| [`rabi`](asm/rabi/) | Rabi amplitude sweep, no UART |
+| [`rabi-env`](asm/rabi-env/) | Envelope duration sweep, no UART |
+| [`ramsey`](asm/ramsey/) | Two-pulse Ramsey sequence sweeping `DELAY` |
+| [`trap-test`](asm/trap-test/) | Boot ROM trap handler check (`TRAP=1`) |
 
-Para desenvolver um novo programa para o processador Leaf, é necessário ter instalado na sua máquina o [conjunto de ferramentas de compilação para a arquitetura RISC-V](https://github.com/riscv-collab/riscv-gnu-toolchain). A instalação dessas ferramentas em um sistema operacional Linux pode ser realizada como se segue:
+### C (`c/`)
+
+| Folder | Description |
+|--------|-------------|
+| [`array-sort`](c/array-sort/) | Sorts a small array |
+| [`factorial`](c/factorial/) | Prints `10!` |
+| [`fibonacci`](c/fibonacci/) | Prints the first Fibonacci numbers |
+| [`gpio-test`](c/gpio-test/) | GPIO registers and interrupt |
+| [`hello-world`](c/hello-world/) | Prints over the UART with `printf` |
+| [`qpe-demo`](c/qpe-demo/) | π and π/2 pulses through the COP API |
+| [`qpe-demo-mmio`](c/qpe-demo-mmio/) | The same pulses through the MMIO API |
+| [`rabi`](c/rabi/) | Rabi amplitude sweep |
+| [`ram-test`](c/ram-test/) | RAM1 end to end |
+| [`ram0-test`](c/ram0-test/) | RAM0 through both ports |
+| [`ramsey`](c/ramsey/) | Ramsey delay sweep: two π/2 pulses and a readout |
+| [`role-test`](c/role-test/) | XIP/debug role change check (`ROLE=1`) |
+| [`t1`](c/t1/) | T1 sequence: π pulse, delay, readout |
+| [`uart-io`](c/uart-io/) | Interactive UART input and output |
+| [`xip-test`](c/xip-test/) | Runs code from the SPI flash and compares it with RAM1 |
+
+## Toolchain
+
+The programs build with the [RISC-V GNU toolchain](https://github.com/riscv-collab/riscv-gnu-toolchain) (`riscv32-unknown-elf-*`, newlib), configured for the core:
 
 ```bash
-# clonar repositório das ferramentas
-git clone https://github.com/riscv-collab/riscv-gnu-toolchain
-```
-
-```bash
-# instalar pacotes adicionais necessários
-sudo apt-get install autoconf automake autotools-dev curl python3 libmpc-dev libmpfr-dev libgmp-dev gawk build-essential bison flex texinfo gperf libtool patchutils bc zlib1g-dev libexpat-dev
-```
-
-```bash
-# acessar diretório do repositório
-cd ./riscv-gnu-toolchain
-```
-
-```bash
-# compilar e instalar ferramentas
-./configure --prefix=/opt/riscv --with-abi=ilp32 --with-arch=rv32i
+./configure --prefix=/opt/riscv --with-arch=rv32i --with-abi=ilp32
 make
 ```
 
-Com as ferramentas de compilaçao instaladas no seu computador, crie uma nova pasta para armazenar o código fonte do programa a ser desenvolvido.
+Put `/opt/riscv/bin` on the `PATH`.
 
-```bash
-mkdir my_software && cd my_software
-```
+## Writing a program
 
-Nessa pasta, adicione os arquivos de códigos.
-
-```bash
-touch main.c
-```
-
-```c
-// main.c
-#include <stdio.h>
-
-void main() {
-	printf("Hello!\n");
-}
-```
-
-Para facilitar a compilação, pode ser interessante criar um arquivo [Makefile](https://www.gnu.org/software/make/manual/make.html) na pasta do novo programa. Esse arquivo pode incluir um [template padrão](/sw/common/common.mk) disponível na pasta [common](/sw/common/), nesse caso, o Makefile pode ser desenvolvido rapidamente sobrescrevendo as variáveis já definidas nesse template.
+Create a folder under `c/` or `asm/` with the sources and a Makefile that names the program and includes the shared rules:
 
 ```Makefile
-# variável com o nome do programa
-APP_EXE  = my_software
-
-# incluir template
+APP_EXE = my-program
 include ../common/common.mk
 ```
 
-Abaixo estão as variáveis com valores pré-definidos no arquivo [common.mk](/sw/common/common.mk):
+`make` in that folder produces `my-program.elf`, `my-program.bin` (what the SoC loads) and `my-program.debug` (the disassembly). `common.mk` takes these variables:
 
-```Makefile
+| Variable | C default | Assembly default |
+|----------|-----------|------------------|
+| `APP_SRC` | every `*.c`, `*.cpp`, `*.s` and `*.S` in the folder, plus `STARTUP` and `SYSCALLS` | every `*.s` and `*.S` in the folder |
+| `STARTUP` | `../common/crt0.S` | — |
+| `SYSCALLS` | `../common/syscalls.c` (newlib) | — |
+| `LDSCRIPT` | `../common/soc.ld` | `../common/soc.ld` |
 
-# arquivo CRT0 com rotinas básicas para suportar programas desenvolvidos em linguagem C
-STARTUP  ?= ../common/crt0.S
+`soc.ld` links the program into RAM1 (`0x90000000`); see [memory](../docs/memory.md) for the map and the `.ram0` section. The shared code in each `common/`:
 
-# implementação de funções básicas, necessárias para o funcionamento da biblioteca padrão (NewLib)
-SYSCALLS ?= ../common/syscalls.c
+| C (`c/common/`) | Assembly (`asm/common/`) | Contents |
+|-----------------|--------------------------|----------|
+| `leaf.c`/`leaf.h` | `uart.S`, `soc.inc` | UART, delays, memory map |
+| `gpio.c`/`gpio.h` | `gpio.inc` | GPIO, see [GPIO](../docs/gpio.md) |
+| `qpe.c`/`qpe.h` | `qpe.inc` | Pulse generator, COP interface, see [QPE](../docs/qpe.md) |
+| `qpe_mmio.c`/`qpe_mmio.h` | `qpe_mmio.inc` | Pulse generator, MMIO interface |
 
-# script de linker para compilação
-LDSCRIPT ?= ../common/sim.ld
+Add the files a program needs to `APP_SRC`, e.g. `APP_SRC = main.c ../common/leaf.c ../common/qpe.c $(STARTUP)`.
 
-# nome do programa
-APP_EXE  ?= out
+## Running
 
-# código fonte do programa
-APP_SRC  ?= $(wildcard ./*.c) $(wildcard ./*.cpp) $(wildcard ./*.s) $(wildcard ./*.S) $(STARTUP) $(SYSCALLS)
-
-```
-
-Vale salientar que se torna necessária a ferramenta [GNU Make](https://www.gnu.org/software/make/) para compilar o programa por meio de um Makefile.
-
-```bash
-# instalação da ferramenta Make via apt
-sudo apt install make
-```
-
-Para compilar o programa, pode-se executar o seguinte comando:
-```bash
-# compilar programa
-make all
-```
-
-Se o arquivo [common.mk](/sw/common/common.mk) for utilizado, após a compilação, serão gerados arquivos com as extenções .elf .bin e .debug.
-
-## Execução de um programa
-
-É possivel executar um programa por meio de simulação. Nesse caso, não é preciso sintetizar o processador em um FPGA, entretanto, o software [GHDL](https://github.com/ghdl/ghdl) é necessário para simular o funcionamento do sistema digital.
+In simulation, from the repository root (see [simulation](../docs/simulation.md)):
 
 ```bash
-# instalar simulador GHDL via opt
-sudo apt install ghdl
+make -C sw/c/hello-world
+make run PROGRAM=sw/c/hello-world/hello-world.bin
 ```
 
-A execução por meio de simulação é lenta, desse modo, softwares complexos e que envolvam muitas operações numéricas podem demorar a obter resultados.
-
-Para iniciar a execução de um programa, execute o seguinte comando na raiz do repositório, especificando a localização do arquivo .bin, gerado após a compilação do software.
+On a board, the boot ROM loads a program over the UART. From this folder, with [pyserial](https://pypi.org/project/pyserial/) installed:
 
 ```bash
-# executar programa
-make leaf_sim PROGRAM=sw/my_software/my_software.bin
+make upload BIN=./c/hello-world/hello-world.bin PORT=/dev/ttyUSB0
+make monitor PORT=/dev/ttyUSB0
 ```
 
-Se um dispositivo FPGA estiver disponível, pode-se realizar a sintese lógica do simples [SoC](/soc/) disponível neste repositório. 
+`upload` runs `utils/load_bin.py`, which writes the program to RAM1 and jumps to it; `monitor` opens a terminal on the port. Both take `BAUD` (default `115200`).
 
-Esse sistema inclui, além do processador Leaf, uma memória de leitura e escrita (32kB), uma interface serial (UART) e uma memória de somente leitura que armazena um pequeno firmware. Esse firmware se trata de um simples [bootloader](/sw/asm/boot/), o qual permite a programação do dispositivo por meio do módulo UART.
-
-Os procedimentos para desenvolver um programa que será executado em hardware, são idênticos aos já apresentados. Todavia, durante a compilação, o script [soc.ld](/sw/common/soc.ld) deve ser especificado, isso possibilita que o compilador conheça o limite de memória disponível (apenas 32kB).
-
-```Makefile
-# variável com o nome do programa
-APP_EXE  = my_software
-
-# deve-se espeficiar o script adequado para o SoC
-LDSCRIPT = ../common/soc.ld
-
-# incluir template
-include ../common/common.mk
-
-```
-
-Após compilar o programa, deve-se enviar o arquivo .bin gerado por meio da interface serial do dispotivo. Um [conversor USB para Serial TTL](https://shopee.com.br/Conversor-Usb-Serial-Rs232-Ttl-Pl2303hx-i.326746528.8939099476) pode ser conveniente para esse propósito.
-
-No diretório [utils](/sw/utils/) podem ser encontrados scripts utilitários que facilitam a programação de um software via serial.
-
-No Windows, pode-se executar o script [upload.ps1](/sw/utils/upload.ps1) especificando o binário que será enviado, conforme o exemplo:
+## CoreMark
 
 ```bash
-# enviar programa via serial
-.\upload.ps1 .\my_software.bin
+make coremark      # build coremark/coremark.bin
+make run           # build and simulate it, logging to logs/
+make run-quick     # the same with a shorter run
 ```
 
-Para distros Linux, recomenda-se utilizar o script [upload.py](/sw/utils/upload.py) para programação. Esse script tem por requisito o pacote [pyserial](https://pypi.org/project/pyserial/), o qual pode ser instalado por meio do gerenciador de pacotes do python:
-
-```bash
-# instalar dependência por meio do pip
-pip install pyserial
-```
-
-após a instalação, é necessário configurar as permissões de leitura e escrita da porta serial:
-
-```bash
-# configurar permissões
-sudo chmod 777 /dev/ttyUSB0
-```
-
-por fim, basta executar o script especificando o software a ser enviado:
-```bash
-# enviar programa
-./upload.py ./my_software.bin
-```
+`SW_ITERATIONS` sets the iteration count.
