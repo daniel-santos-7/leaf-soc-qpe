@@ -22,7 +22,7 @@ Programs are linked into RAM1 (`sw/*/common/soc.ld`). RAM0 is a `NOLOAD` section
 
 ## Boot ROM
 
-`sw/asm/boot/start.S`, converted into `soc/boot_pkg.vhdl` by `boot.py`. It takes one command byte at a time on the UART and answers `NAK` to anything else:
+`sw/asm/boot/start.S`, converted into `soc/boot_pkg.vhdl` by `boot.py` (`make boot` rebuilds it and updates the copy in `soc/`). It takes one command byte at a time on the UART and answers `NAK` to anything else:
 
 | Command | Code | Action |
 |---------|------|--------|
