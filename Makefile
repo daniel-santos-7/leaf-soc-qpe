@@ -68,6 +68,7 @@ $(error WGEN_IF was renamed to QPE_IF)
 endif
 
 TOP_UNIT = leaf_soc_tb
+TB_EXE   = $(WORKDIR)/$(TOP_UNIT)
 
 ifeq ($(filter rtl-tar verilog area area-tech syn-check clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
@@ -127,15 +128,15 @@ $(WORKDIR)/.import: $(RTL_SRC) $(TBS_SRC) | $(WORKDIR)
 	@touch $@
 
 $(WORKDIR)/.make: $(WORKDIR)/.import $(WORKDIR)/program.bin
-	@$(GHDL) -m $(GHDLFLAGS) $(TOP_UNIT)
+	@$(GHDL) -m $(GHDLFLAGS) -o $(TB_EXE) $(TOP_UNIT)
 	@touch $@
 
 .PHONY: run run-verilog plot rtl-tar verilog area area-tech syn-check clean
 run: $(WORKDIR)/.make $(PROGRAM) | $(WAVESDIR)
 ifneq ($(RAM_INIT_FILE),)
-	@$(GHDL) -r $(GHDLFLAGS) $(TOP_UNIT) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
+	@$(TB_EXE) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
 else
-	@$(GHDL) -r $(GHDLFLAGS) $(TOP_UNIT) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gRUN_CYCLES=$(RUN_CYCLES)
+	@$(TB_EXE) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gRUN_CYCLES=$(RUN_CYCLES)
 endif
 
 $(PLOT_VENV)/bin/python3: sw/utils/requirements.txt
