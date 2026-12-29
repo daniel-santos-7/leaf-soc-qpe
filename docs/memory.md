@@ -42,12 +42,12 @@ The boot ROM points `mtvec` at its own handler before anything else. On a trap i
 A program that wants its own handler writes `mtvec`.
 
 ## Macro-based RAM
-Two entities with the same ports implement a RAM: `wb_ram_dp` infers the array (flip-flops), and `wb_ram_dp_macro` builds RAM1's 32 KB from eight 2048 × 16 dual-port SRAM macros (four banks by two halves). RAM0 always uses `wb_ram_dp`: at 1 KB it is smaller than one macro. For RAM1 the `leaf_soc` generic `RAM1_MACRO` chooses: `false` (default) infers it, `true` uses the macros. The testbench sets `RAM1_MACRO => true`.
+Both RAMs are `wb_ram_dp`, whose generic `MACRO` picks the implementation: `false` instantiates `wb_ram_dp_ff`, which infers the array (flip-flops); `true` builds RAM1's 32 KB from eight 2048 × 16 dual-port SRAM macros (`sram_dp`, four banks by two halves) driven by `wb_ram_dp_ctrl`. RAM0 always uses flip-flops: at 1 KB it is smaller than one macro. For RAM1 the `leaf_soc` generic `RAM1_MACRO` chooses: `false` (default) infers it, `true` uses the macros. The testbench sets `RAM1_MACRO => true`.
 
 The macros are reached through `sram_dp` (`soc/sram_dp.vhdl`), a technology-neutral synchronous SRAM interface. `tbs/sram_dp_sim.vhdl` models it for simulation and preloads each macro with its part of the program. Synthesised from this repository alone, `sram_dp` is a black box. The module that maps it onto a real macro is not in this repository: it is Verilog for a memory compiler cell under NDA and lives in `TECH_DIR` (default `tech/`, gitignored) as `sram_dp.v`, next to the compiler's Verilog model of the cell.
 
 The VHDL testbench always simulates the macros with `sram_dp(sim)`. With the real cell, simulate the converted SoC with `make run-verilog` ([Simulation](simulation.md)). For synthesis with macros, synthesise `leaf_soc` with `RAM1_EN` and `RAM1_MACRO` set to `true` and add `TECH_DIR/sram_dp.v`.
 
-A store on port A and a fetch on port B of the same word in the same cycle would leave the fetch undefined in a macro. `wb_ram_dp_macro` delays the store by one cycle instead (port A stalls), so the fetch sees the old word. Code written at run time must be jumped to before it runs; `FENCE.I` is a no-op on this core ([leaf#8](https://github.com/daniel-santos-7/leaf/issues/8)).
+A store on port A and a fetch on port B of the same word in the same cycle would leave the fetch undefined in a macro. With macros, `wb_ram_dp` delays the store by one cycle instead (port A stalls), so the fetch sees the old word. Code written at run time must be jumped to before it runs; `FENCE.I` is a no-op on this core ([leaf#8](https://github.com/daniel-santos-7/leaf/issues/8)).
 
 `sw/c/ram_test` checks RAM1 end to end and prints `checksum 52E41464`, `errors 00000000` (about 6M cycles).

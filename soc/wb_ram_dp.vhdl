@@ -1,17 +1,18 @@
 ----------------------------------------------------------------------
 -- Leaf project
 -- developed by: Daniel Santos
--- module: dual-port Wishbone RAM, inferred
+-- module: dual-port Wishbone RAM, flip-flops or SRAM macros
 -- 2026
 ----------------------------------------------------------------------
 
 library IEEE;
 use IEEE.std_logic_1164.all;
-use IEEE.numeric_std.all;
+use work.leaf_soc_pkg.all;
 
 entity wb_ram_dp is
     generic (
-        BITS : natural := 15
+        BITS  : natural := 15;
+        MACRO : boolean := false
     );
     port (
         clk_i : in  std_logic;
@@ -38,85 +39,120 @@ end entity wb_ram_dp;
 
 architecture rtl of wb_ram_dp is
 
-    constant MEM_SIZE : natural := 2**BITS;
-
-    type mem_array is array (0 to MEM_SIZE/4-1) of std_logic_vector(7 downto 0);
-
-    signal mem0 : mem_array;
-    signal mem1 : mem_array;
-    signal mem2 : mem_array;
-    signal mem3 : mem_array;
-
-    signal ram_req_a : std_logic;
-    signal ack_reg_a : std_logic;
-    signal dat_reg_a : std_logic_vector(31 downto 0);
-
-    signal ram_req_b : std_logic;
-    signal ack_reg_b : std_logic;
-    signal dat_reg_b : std_logic_vector(31 downto 0);
+    constant HALF_ZERO : std_logic_vector(15 downto 0) := (others => '0');
 
 begin
 
-    ram_req_a <= cyc_a_i and stb_a_i;
-    ram_req_b <= cyc_b_i and stb_b_i;
+    ff_gen: if not MACRO generate
+        ram: entity work.wb_ram_dp_ff generic map (
+            BITS => BITS
+        ) port map (
+            clk_i     => clk_i,
+            rst_i     => rst_i,
+            dat_a_i   => dat_a_i,
+            cyc_a_i   => cyc_a_i,
+            stb_a_i   => stb_a_i,
+            we_a_i    => we_a_i,
+            sel_a_i   => sel_a_i,
+            adr_a_i   => adr_a_i,
+            ack_a_o   => ack_a_o,
+            stall_a_o => stall_a_o,
+            dat_a_o   => dat_a_o,
+            cyc_b_i   => cyc_b_i,
+            stb_b_i   => stb_b_i,
+            adr_b_i   => adr_b_i,
+            ack_b_o   => ack_b_o,
+            stall_b_o => stall_b_o,
+            dat_b_o   => dat_b_o
+        );
+    end generate ff_gen;
 
-    ram_proc: process(clk_i)
-        variable addr_a : integer range 0 to MEM_SIZE/4-1;
-        variable addr_b : integer range 0 to MEM_SIZE/4-1;
+    macro_gen: if MACRO generate
+        constant BANKS : natural := 2**(BITS-2-RAM_MACRO_ADDR_BITS);
+
+        signal en_a     : std_logic_vector(BANKS-1 downto 0);
+        signal en_b     : std_logic_vector(BANKS-1 downto 0);
+        signal addr_a   : std_logic_vector(RAM_MACRO_ADDR_BITS-1 downto 0);
+        signal addr_b   : std_logic_vector(RAM_MACRO_ADDR_BITS-1 downto 0);
+        signal wmask_lo : std_logic_vector(15 downto 0);
+        signal wmask_hi : std_logic_vector(15 downto 0);
+        signal q_lo_a   : ram_half_array(0 to BANKS-1);
+        signal q_hi_a   : ram_half_array(0 to BANKS-1);
+        signal q_lo_b   : ram_half_array(0 to BANKS-1);
+        signal q_hi_b   : ram_half_array(0 to BANKS-1);
     begin
-        if rising_edge(clk_i) then
-            addr_a := to_integer(unsigned(adr_a_i));
-            addr_b := to_integer(unsigned(adr_b_i));
+        ctrl: entity work.wb_ram_dp_ctrl generic map (
+            BITS => BITS
+        ) port map (
+            clk_i      => clk_i,
+            rst_i      => rst_i,
+            cyc_a_i    => cyc_a_i,
+            stb_a_i    => stb_a_i,
+            we_a_i     => we_a_i,
+            sel_a_i    => sel_a_i,
+            adr_a_i    => adr_a_i,
+            ack_a_o    => ack_a_o,
+            stall_a_o  => stall_a_o,
+            dat_a_o    => dat_a_o,
+            cyc_b_i    => cyc_b_i,
+            stb_b_i    => stb_b_i,
+            adr_b_i    => adr_b_i,
+            ack_b_o    => ack_b_o,
+            stall_b_o  => stall_b_o,
+            dat_b_o    => dat_b_o,
+            en_a_o     => en_a,
+            en_b_o     => en_b,
+            addr_a_o   => addr_a,
+            addr_b_o   => addr_b,
+            wmask_lo_o => wmask_lo,
+            wmask_hi_o => wmask_hi,
+            q_lo_a_i   => q_lo_a,
+            q_hi_a_i   => q_hi_a,
+            q_lo_b_i   => q_lo_b,
+            q_hi_b_i   => q_hi_b
+        );
 
-            if ram_req_a = '1' then
-                if we_a_i = '1' then
-                    if sel_a_i(0) = '1' then
-                        mem0(addr_a) <= dat_a_i(7 downto 0);
-                    end if;
-                    if sel_a_i(1) = '1' then
-                        mem1(addr_a) <= dat_a_i(15 downto 8);
-                    end if;
-                    if sel_a_i(2) = '1' then
-                        mem2(addr_a) <= dat_a_i(23 downto 16);
-                    end if;
-                    if sel_a_i(3) = '1' then
-                        mem3(addr_a) <= dat_a_i(31 downto 24);
-                    end if;
-                end if;
-            end if;
+        macros: for b in 0 to BANKS-1 generate
+            macro_lo: sram_dp generic map (
+                ADDR_BITS => RAM_MACRO_ADDR_BITS,
+                DATA_BITS => 16
+            ) port map (
+                clk_a   => clk_i,
+                en_a    => en_a(b),
+                we_a    => we_a_i,
+                wmask_a => wmask_lo,
+                addr_a  => addr_a,
+                d_a     => dat_a_i(15 downto 0),
+                q_a     => q_lo_a(b),
+                clk_b   => clk_i,
+                en_b    => en_b(b),
+                we_b    => '0',
+                wmask_b => HALF_ZERO,
+                addr_b  => addr_b,
+                d_b     => HALF_ZERO,
+                q_b     => q_lo_b(b)
+            );
 
-            dat_reg_a <= mem3(addr_a) & mem2(addr_a) & mem1(addr_a) & mem0(addr_a);
-            dat_reg_b <= mem3(addr_b) & mem2(addr_b) & mem1(addr_b) & mem0(addr_b);
-        end if;
-    end process ram_proc;
-
-    ack_reg_a_proc: process(clk_i)
-    begin
-        if rising_edge(clk_i) then
-            if rst_i = '1' then
-                ack_reg_a <= '0';
-            else
-                ack_reg_a <= ram_req_a;
-            end if;
-        end if;
-    end process ack_reg_a_proc;
-
-    ack_reg_b_proc: process(clk_i)
-    begin
-        if rising_edge(clk_i) then
-            if rst_i = '1' then
-                ack_reg_b <= '0';
-            else
-                ack_reg_b <= ram_req_b;
-            end if;
-        end if;
-    end process ack_reg_b_proc;
-
-    ack_a_o   <= ack_reg_a;
-    stall_a_o <= '0';
-    dat_a_o   <= dat_reg_a;
-    ack_b_o   <= ack_reg_b;
-    stall_b_o <= '0';
-    dat_b_o   <= dat_reg_b;
+            macro_hi: sram_dp generic map (
+                ADDR_BITS => RAM_MACRO_ADDR_BITS,
+                DATA_BITS => 16
+            ) port map (
+                clk_a   => clk_i,
+                en_a    => en_a(b),
+                we_a    => we_a_i,
+                wmask_a => wmask_hi,
+                addr_a  => addr_a,
+                d_a     => dat_a_i(31 downto 16),
+                q_a     => q_hi_a(b),
+                clk_b   => clk_i,
+                en_b    => en_b(b),
+                we_b    => '0',
+                wmask_b => HALF_ZERO,
+                addr_b  => addr_b,
+                d_b     => HALF_ZERO,
+                q_b     => q_hi_b(b)
+            );
+        end generate macros;
+    end generate macro_gen;
 
 end architecture rtl;
