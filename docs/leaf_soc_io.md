@@ -1,6 +1,6 @@
 # `leaf_soc` IOs
 
-Ports of the `leaf_soc` entity (`soc/leaf_soc.vhdl`), with `OUT_RES_BITS = 10` and `GPIO_WIDTH = 8`.
+Ports of the `leaf_soc` entity (`soc/leaf_soc.vhd`), with `OUT_RES_BITS = 10` and `GPIO_WIDTH = 8`.
 
 | Group | Port | Dir. | Bits | Function |
 |---|---|---|---|---|
