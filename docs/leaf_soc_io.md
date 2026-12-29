@@ -1,37 +1,37 @@
-# IOs do `leaf_soc`
+# `leaf_soc` IOs
 
-Portas da entidade `leaf_soc` (`soc/leaf_soc.vhdl`), com `OUT_RES_BITS = 10` e `GPIO_WIDTH = 8`.
+Ports of the `leaf_soc` entity (`soc/leaf_soc.vhdl`), with `OUT_RES_BITS = 10` and `GPIO_WIDTH = 8`.
 
-| Grupo | Porta | Dir. | Bits | Função |
+| Group | Port | Dir. | Bits | Function |
 |---|---|---|---|---|
-| Sistema | `clk` | in | 1 | clock do sistema |
-| | `rst_n` | in | 1 | reset, ativo em baixo (sincronizado no `wb_syscon`) |
-| UART | `rx` | in | 1 | recepção serial |
-| | `tx` | out | 1 | transmissão serial |
-| Pulsos (QPE) | `sig_i` | out | 10 | amostra I (do gerador com `active = 1`, senão `dac_dat`), registrada: 1 ciclo de atraso, 0 no reset |
-| | `sig_q` | out | 10 | amostra Q (idem) |
-| | `active` | out | 1 | gerador emitindo um pulso, alinhado com as amostras; só para integração e teste, não vai a pad |
-| | `dac_clk` | out | 1 | clock de amostragem do DAC: `clk` invertido, sobe no meio do olho dos dados |
-| Entrada externa do DAC | `dac_dat` | in | 10 | valor posto em `sig_i` e `sig_q` com `active = 0`, amostrado na subida de `clk` |
-| SPI (XIP / debug) | `sclk_i` | in | 1 | SCK vindo do host de debug (papel slave) |
-| | `sclk_o` | out | 1 | SCK gerado pelo SoC (papel master, XIP) |
-| | `sclk_oe` | out | 1 | 1 = o SoC dirige o SCK (master) |
-| | `cs_n_i` | in | 1 | `CS#` vindo do host de debug (slave) |
-| | `cs_n_o` | out | 1 | `CS#` gerado pelo SoC para a flash (master) |
-| | `cs_n_oe` | out | 1 | 1 = o SoC dirige o `CS#`; a placa usa para ligar a flash |
-| | `mosi_i` | in | 1 | MOSI vindo do host de debug (slave) |
-| | `mosi_o` | out | 1 | MOSI gerado pelo SoC para a flash (master) |
-| | `mosi_oe` | out | 1 | 1 = o SoC dirige o MOSI (master) |
-| | `miso_i` | in | 1 | MISO vindo da flash (master) |
-| | `miso_o` | out | 1 | MISO gerado pelo SoC para o host (slave) |
-| | `miso_oe` | out | 1 | 1 = o SoC dirige o MISO (slave, só com `CS#` baixo) |
-| GPIO | `gpio_i` | in | 8 | valor lido dos pinos |
-| | `gpio_o` | out | 8 | valor escrito nos pinos |
-| | `gpio_oe` | out | 8 | habilitação de saída, por bit |
+| System | `clk` | in | 1 | system clock |
+| | `rst_n` | in | 1 | reset, active low (synchronized in `wb_syscon`) |
+| UART | `rx` | in | 1 | serial receive |
+| | `tx` | out | 1 | serial transmit |
+| Pulses (QPE) | `sig_i` | out | 10 | I sample (from the generator while `active = 1`, otherwise `dac_dat`), registered: 1 cycle of latency, 0 in reset |
+| | `sig_q` | out | 10 | Q sample (likewise) |
+| | `active` | out | 1 | generator emitting a pulse, aligned with the samples; for integration and test only, not taken to a pad |
+| | `dac_clk` | out | 1 | DAC sampling clock: inverted `clk`, rises in the middle of the data eye |
+| External DAC input | `dac_dat` | in | 10 | value put on `sig_i` and `sig_q` while `active = 0`, sampled on the rising edge of `clk` |
+| SPI (XIP / debug) | `sclk_i` | in | 1 | SCK from the debug host (slave role) |
+| | `sclk_o` | out | 1 | SCK driven by the SoC (master role, XIP) |
+| | `sclk_oe` | out | 1 | 1 = the SoC drives SCK (master) |
+| | `cs_n_i` | in | 1 | `CS#` from the debug host (slave) |
+| | `cs_n_o` | out | 1 | `CS#` driven by the SoC to the flash (master) |
+| | `cs_n_oe` | out | 1 | 1 = the SoC drives `CS#`; the board uses it to enable the flash |
+| | `mosi_i` | in | 1 | MOSI from the debug host (slave) |
+| | `mosi_o` | out | 1 | MOSI driven by the SoC to the flash (master) |
+| | `mosi_oe` | out | 1 | 1 = the SoC drives MOSI (master) |
+| | `miso_i` | in | 1 | MISO from the flash (master) |
+| | `miso_o` | out | 1 | MISO driven by the SoC to the host (slave) |
+| | `miso_oe` | out | 1 | 1 = the SoC drives MISO (slave, only with `CS#` low) |
+| GPIO | `gpio_i` | in | 8 | value read from the pins |
+| | `gpio_o` | out | 8 | value written to the pins |
+| | `gpio_oe` | out | 8 | output enable, per bit |
 
-## Totais
+## Totals
 
-- Sinais de porta: 25 bits de entrada e 47 de saída, 72 no total.
-- Pads físicos, contando cada trio `_i`/`_o`/`_oe` como um pad bidirecional: 4 de sistema e UART, 21 de pulsos (`sig_i`, `sig_q` e `dac_clk`; `active` não vai a pad), 10 do DAC externo, 4 de SPI e 8 de GPIO, 47 pads no total.
+- Port signals: 25 input bits and 47 output bits, 72 in total.
+- Physical pads, counting each `_i`/`_o`/`_oe` trio as one bidirectional pad: 4 for system and UART, 21 for pulses (`sig_i`, `sig_q` and `dac_clk`; `active` does not go to a pad), 10 for the external DAC, 4 for SPI and 8 for GPIO, 47 pads in total.
 
-Não há tri-state dentro do SoC: os pinos de SPI e GPIO saem separados em `_i`/`_o`/`_oe`, e os pads ou a placa fazem a resolução. O papel da porta SPI (master para a flash ou slave para o debug) vem do bit `EN` do registrador de configuração do XIP, em `0x20FFFFFC`.
+There is no tri-state inside the SoC: the SPI and GPIO pins come out split into `_i`/`_o`/`_oe`, and the pads or the board resolve them. The SPI port's role (master to the flash or slave to the debug host) comes from the `EN` bit of the XIP configuration register, at `0x20FFFFFC`.
