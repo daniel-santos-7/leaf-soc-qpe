@@ -2,9 +2,6 @@ WORKDIR  = work
 WAVESDIR = waves
 DISTDIR  = dist
 
-PLOT_VENV   = sw/utils/.venv
-PLOT_SCRIPT = sw/utils/plot_samples.py
-
 GHDL = ghdl
 GHDLFLAGS = --workdir=$(WORKDIR) --ieee=synopsys
 GHDLXOPTS = --ieee-asserts=disable --max-stack-alloc=1024
@@ -131,23 +128,13 @@ $(WORKDIR)/.make: $(WORKDIR)/.import $(WORKDIR)/program.bin
 	@$(GHDL) -m $(GHDLFLAGS) -o $(TB_EXE) $(TOP_UNIT)
 	@touch $@
 
-.PHONY: run run-verilog plot rtl-tar verilog area area-tech syn-check clean
+.PHONY: run run-verilog rtl-tar verilog area area-tech syn-check clean
 run: $(WORKDIR)/.make $(PROGRAM) | $(WAVESDIR)
 ifneq ($(RAM_INIT_FILE),)
 	@$(TB_EXE) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
 else
 	@$(TB_EXE) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gRUN_CYCLES=$(RUN_CYCLES)
 endif
-
-$(PLOT_VENV)/bin/python3: sw/utils/requirements.txt
-	python3 -m venv $(PLOT_VENV)
-	$(PLOT_VENV)/bin/python3 -m pip install -q -r $<
-
-# Runs the simulation with sample capture forced on, then plots
-# waves/<program>.csv -> waves/<program>.png.
-plot: SAMPLES := 1
-plot: run $(PLOT_VENV)/bin/python3
-	$(PLOT_VENV)/bin/python3 $(PLOT_SCRIPT) $(WAVESDIR)/$(SAMPLES_CSV)
 
 rtl-tar: $(DISTDIR)/leaf_soc_rtl.tar
 
@@ -226,4 +213,4 @@ syn-check:
 
 clean:
 	$(GHDL) clean --workdir=$(WORKDIR)
-	rm -rf .import .make $(WORKDIR) $(WAVESDIR) $(DISTDIR) $(PLOT_VENV)
+	rm -rf .import .make $(WORKDIR) $(WAVESDIR) $(DISTDIR)
