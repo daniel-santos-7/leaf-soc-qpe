@@ -625,36 +625,10 @@ begin
         soc_ram0_b_dat    <= (others => '0');
     end generate;
 
-    ram1_gen: if RAM1_EN and not RAM1_MACRO generate
+    ram1_gen: if RAM1_EN generate
         soc_ram1: entity work.wb_ram_dp generic map (
-            BITS => RAM1_ADDR_WIDTH
-        ) port map (
-            clk_i   => soc_syscon_clk,
-            rst_i   => soc_syscon_rst,
-            dat_a_i => soc_ram1_a_dat_wr,
-            cyc_a_i => soc_ram1_a_cyc,
-            stb_a_i => soc_ram1_a_stb,
-            we_a_i  => soc_ram1_a_we,
-            sel_a_i => soc_ram1_a_sel,
-            adr_a_i => soc_ram1_a_adr,
-            ack_a_o => soc_ram1_a_ack,
-            stall_a_o => soc_ram1_a_stall,
-            dat_a_o => soc_ram1_a_dat_rd,
-            cyc_b_i => soc_ram1_b_cyc,
-            stb_b_i => soc_ram1_b_stb,
-            adr_b_i => soc_ram1_b_adr,
-            ack_b_o => soc_ram1_b_ack,
-            stall_b_o => soc_ram1_b_stall,
-            dat_b_o => soc_ram1_b_dat
-        );
-
-        soc_ram1_a_err <= '0';
-        soc_ram1_b_err <= '0';
-    end generate;
-
-    ram1_macro_gen: if RAM1_EN and RAM1_MACRO generate
-        soc_ram1: wb_ram_dp_macro generic map (
-            BITS => RAM1_ADDR_WIDTH
+            BITS  => RAM1_ADDR_WIDTH,
+            MACRO => RAM1_MACRO
         ) port map (
             clk_i   => soc_syscon_clk,
             rst_i   => soc_syscon_rst,

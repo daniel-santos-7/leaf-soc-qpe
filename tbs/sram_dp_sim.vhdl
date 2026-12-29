@@ -41,7 +41,7 @@ architecture sim of sram_dp is
     begin
         i := path_has("macros(");
         assert i /= 0
-            report "sram_dp(sim): " & PATH & " is not inside wb_ram_dp_macro, no preload"
+            report "sram_dp(sim): " & PATH & " is not inside a macro bank, no preload"
             severity warning;
         if i /= 0 then
             while PATH(i) /= ')' loop
