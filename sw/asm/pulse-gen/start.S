@@ -1,6 +1,6 @@
 # pulse-gen: Microwave pulse generator for superconducting qubit control
 # Clock: 50 MHz (20 ns/cycle)
-# Interface: COP CSR (xwg macros)
+# Interface: COP CSR (qpe macros)
 
 .equ UART_BASE_ADDR, 0x10000000
 .equ RAM_TOP,        0x90008000

@@ -2,9 +2,6 @@ WORKDIR  = work
 WAVESDIR = waves
 DISTDIR  = dist
 
-PLOT_VENV   = sw/utils/.venv
-PLOT_SCRIPT = sw/utils/plot_samples.py
-
 GHDL = ghdl
 GHDLFLAGS = --workdir=$(WORKDIR) --ieee=synopsys
 GHDLXOPTS = --ieee-asserts=disable --max-stack-alloc=1024
@@ -63,11 +60,8 @@ RAM_INIT_FILE = $(if $(filter 1,$(BOOT_RAM0)),,$(PROGRAM))
 RUN_CYCLES    ?= 500000
 QPE_IF        ?= COP
 
-ifneq ($(origin WGEN_IF),undefined)
-$(error WGEN_IF was renamed to QPE_IF)
-endif
-
 TOP_UNIT = leaf_soc_tb
+TB_EXE   = $(WORKDIR)/$(TOP_UNIT)
 
 ifeq ($(filter rtl-tar verilog area area-tech syn-check clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
@@ -127,26 +121,16 @@ $(WORKDIR)/.import: $(RTL_SRC) $(TBS_SRC) | $(WORKDIR)
 	@touch $@
 
 $(WORKDIR)/.make: $(WORKDIR)/.import $(WORKDIR)/program.bin
-	@$(GHDL) -m $(GHDLFLAGS) $(TOP_UNIT)
+	@$(GHDL) -m $(GHDLFLAGS) -o $(TB_EXE) $(TOP_UNIT)
 	@touch $@
 
-.PHONY: run run-verilog plot rtl-tar verilog area area-tech syn-check clean
+.PHONY: run run-verilog rtl-tar verilog area area-tech syn-check clean
 run: $(WORKDIR)/.make $(PROGRAM) | $(WAVESDIR)
 ifneq ($(RAM_INIT_FILE),)
-	@$(GHDL) -r $(GHDLFLAGS) $(TOP_UNIT) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
+	@$(TB_EXE) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gSKIP_UART_LOAD=true -gRUN_CYCLES=$(RUN_CYCLES)
 else
-	@$(GHDL) -r $(GHDLFLAGS) $(TOP_UNIT) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gRUN_CYCLES=$(RUN_CYCLES)
+	@$(TB_EXE) $(GHDLXOPTS) -gPROGRAM=$(PROGRAM) -gRUN_CYCLES=$(RUN_CYCLES)
 endif
-
-$(PLOT_VENV)/bin/python3: sw/utils/requirements.txt
-	python3 -m venv $(PLOT_VENV)
-	$(PLOT_VENV)/bin/python3 -m pip install -q -r $<
-
-# Runs the simulation with sample capture forced on, then plots
-# waves/<program>.csv -> waves/<program>.png.
-plot: SAMPLES := 1
-plot: run $(PLOT_VENV)/bin/python3
-	$(PLOT_VENV)/bin/python3 $(PLOT_SCRIPT) $(WAVESDIR)/$(SAMPLES_CSV)
 
 rtl-tar: $(DISTDIR)/leaf_soc_rtl.tar
 
@@ -225,4 +209,4 @@ syn-check:
 
 clean:
 	$(GHDL) clean --workdir=$(WORKDIR)
-	rm -rf .import .make $(WORKDIR) $(WAVESDIR) $(DISTDIR) $(PLOT_VENV)
+	rm -rf .import .make $(WORKDIR) $(WAVESDIR) $(DISTDIR)

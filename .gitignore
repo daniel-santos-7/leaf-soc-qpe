@@ -2,9 +2,6 @@ waves
 work
 dist
 
-e~leaf_soc_tb.o
-leaf_soc_tb
-
 sw/**/*.elf
 sw/**/*.bin
 sw/**/*.disass
