@@ -49,7 +49,7 @@ SYNC_DIR  = $(WORKDIR)/syncheck
 
 RTL_SRC = $(wildcard ips/cpu/rtl/*.vhdl) $(wildcard ips/uart/rtl/*.vhd) $(wildcard ips/qpe/rtl/*.vhd) \
           $(wildcard ips/gpio/rtl/*.vhd) $(wildcard ips/spi/rtl/*.vhdl) $(wildcard rtl/cpu/*.vhd) $(wildcard rtl/soc/*.vhd)
-TBS_SRC = $(wildcard ips/uart/tbs/*.vhd) $(wildcard tbs/*.vhdl)
+TBS_SRC = $(wildcard ips/uart/tbs/*.vhd) $(wildcard tbs/vhdl/*.vhdl)
 VTB_SRC = $(wildcard tbs/verilog/*.v)
 RTL_PLAIN = $(filter-out rtl/soc/sram_dp.vhd,$(RTL_SRC))
 

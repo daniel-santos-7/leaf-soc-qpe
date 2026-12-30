@@ -44,7 +44,7 @@ A program that wants its own handler writes `mtvec`.
 ## Macro-based RAM
 Both RAMs are `wb_ram_dp`, whose generic `MACRO` picks the implementation: `false` instantiates `wb_ram_dp_ff`, which infers the array (flip-flops); `true` builds RAM1's 32 KB from eight 2048 × 16 dual-port SRAM macros (`sram_dp`, four banks by two halves) driven by `wb_ram_dp_ctrl`. RAM0 always uses flip-flops: at 1 KB it is smaller than one macro. For RAM1 the `leaf_soc` generic `RAM1_MACRO` chooses: `false` (default) infers it, `true` uses the macros. The testbench sets `RAM1_MACRO => true`.
 
-The macros are reached through `sram_dp` (`rtl/soc/sram_dp.vhd`), a technology-neutral synchronous SRAM interface. `tbs/sram_dp_sim.vhdl` models it for simulation and preloads each macro with its part of the program. Synthesised from this repository alone, `sram_dp` is a black box. The integrator supplies the module that maps it onto the target memory.
+The macros are reached through `sram_dp` (`rtl/soc/sram_dp.vhd`), a technology-neutral synchronous SRAM interface. `tbs/vhdl/sram_dp_sim.vhdl` models it in VHDL and `tbs/verilog/sram_dp.v` in Verilog for simulation and preloads each macro with its part of the program. Synthesised from this repository alone, `sram_dp` is a black box. The integrator supplies the module that maps it onto the target memory.
 
 The VHDL testbench always simulates the macros with `sram_dp(sim)`. For synthesis with macros, set `RAM1_EN` and `RAM1_MACRO` to `true` and supply `sram_dp`; the netlist in the release package is built that way ([Simulation](simulation.md)).
 
