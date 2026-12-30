@@ -6,7 +6,7 @@ sw/**/*.elf
 sw/**/*.bin
 sw/**/*.disass
 sw/**/*.debug
-sw/**/*.vhdl
+sw/**/*.vhd
 
 tech/
 ram.v

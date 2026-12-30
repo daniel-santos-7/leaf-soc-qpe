@@ -12,7 +12,7 @@
 | **RAM0**   | `0x80000000` | 1 KB | Scratch memory, flip-flops |
 | **RAM1**   | `0x90000000` | 32 KB | Program memory, SRAM macros |
 
-[`soc/leaf_soc_pkg.vhdl`](../soc/leaf_soc_pkg.vhdl) is the source of truth for bases and widths.
+[`rtl/soc/leaf_soc_pkg.vhd`](../rtl/soc/leaf_soc_pkg.vhd) is the source of truth for bases and widths.
 
 ## RAMs
 
@@ -22,7 +22,7 @@ Programs are linked into RAM1 (`sw/*/common/soc.ld`). RAM0 is a `NOLOAD` section
 
 ## Boot ROM
 
-`sw/asm/boot/start.S`, converted into `soc/boot_pkg.vhdl` by `boot.py` (`make boot` rebuilds it and updates the copy in `soc/`). It takes one command byte at a time on the UART and answers `NAK` to anything else:
+`sw/asm/boot/start.S`, converted into `rtl/soc/boot_pkg.vhd` by `boot.py` (`make boot` rebuilds it and updates the copy in `rtl/soc/`). It takes one command byte at a time on the UART and answers `NAK` to anything else:
 
 | Command | Code | Action |
 |---------|------|--------|
@@ -44,9 +44,9 @@ A program that wants its own handler writes `mtvec`.
 ## Macro-based RAM
 Both RAMs are `wb_ram_dp`, whose generic `MACRO` picks the implementation: `false` instantiates `wb_ram_dp_ff`, which infers the array (flip-flops); `true` builds RAM1's 32 KB from eight 2048 × 16 dual-port SRAM macros (`sram_dp`, four banks by two halves) driven by `wb_ram_dp_ctrl`. RAM0 always uses flip-flops: at 1 KB it is smaller than one macro. For RAM1 the `leaf_soc` generic `RAM1_MACRO` chooses: `false` (default) infers it, `true` uses the macros. The testbench sets `RAM1_MACRO => true`.
 
-The macros are reached through `sram_dp` (`soc/sram_dp.vhdl`), a technology-neutral synchronous SRAM interface. `tbs/sram_dp_sim.vhdl` models it for simulation and preloads each macro with its part of the program. Synthesised from this repository alone, `sram_dp` is a black box. The module that maps it onto a real macro is not in this repository: it is Verilog for a memory compiler cell under NDA and lives in `TECH_DIR` (default `tech/`, gitignored) as `sram_dp.v`, next to the compiler's Verilog model of the cell.
+The macros are reached through `sram_dp` (`rtl/soc/sram_dp.vhd`), a technology-neutral synchronous SRAM interface. `tbs/sram_dp_sim.vhdl` models it for simulation and preloads each macro with its part of the program. Synthesised from this repository alone, `sram_dp` is a black box. The integrator supplies the module that maps it onto the target memory.
 
-The VHDL testbench always simulates the macros with `sram_dp(sim)`. With the real cell, simulate the converted SoC with `make run-verilog` ([Simulation](simulation.md)). For synthesis with macros, synthesise `leaf_soc` with `RAM1_EN` and `RAM1_MACRO` set to `true` and add `TECH_DIR/sram_dp.v`.
+The VHDL testbench always simulates the macros with `sram_dp(sim)`. For synthesis with macros, set `RAM1_EN` and `RAM1_MACRO` to `true` and supply `sram_dp`; the netlist in the release package is built that way ([Simulation](simulation.md)).
 
 A store on port A and a fetch on port B of the same word in the same cycle would leave the fetch undefined in a macro. With macros, `wb_ram_dp` delays the store by one cycle instead (port A stalls), so the fetch sees the old word. Code written at run time must be jumped to before it runs; `FENCE.I` is a no-op on this core ([leaf#8](https://github.com/daniel-santos-7/leaf/issues/8)).
 
