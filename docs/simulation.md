@@ -10,6 +10,7 @@ To build and simulate the project, ensure the following tools are installed:
 - **GNU Make:** Used to orchestrate the build and simulation process.
 - **Spike:** (Optional) Required only by the CPU differential test suite in `ips/cpu/verif/tests`.
 - **GTKWave:** (Optional) Recommended for viewing `.ghw` waveform files.
+- **Icarus Verilog:** (Optional) Required only by `make run-verilog`.
 
 ## Running a Simulation
 
@@ -66,6 +67,7 @@ make -C sw upload BIN=./c/hello-world/hello-world.bin PORT=/dev/ttyUSB0
 make boot                                                 # rebuild the boot ROM from sw/asm/boot into rtl/soc/boot_pkg.vhd
 make verilog                                              # Verilog netlist in dist/leaf_soc.v
 make release                                              # versioned package: netlist, sources, manifest
+make run-verilog PROGRAM=...                              # dist/leaf_soc.v with RAM1 on macros, in Icarus
 make area                                                 # per-module area estimate (needs Yosys with the GHDL plugin)
 make syn-check                                            # Yosys structural check of leaf_soc in both QPE_IF modes
 ```
@@ -80,6 +82,8 @@ ghdl -a $(cat files.f) && ghdl --synth --out=verilog -gQPE_IF_COP=false -gRAM1_E
 ```
 
 The package holds no technology file. With `RAM1_MACRO=true`, each of the eight RAM1 macros is an `sram_dp` black box (`rtl/soc/sram_dp.vhd` has its ports); the integrator supplies `sram_dp` for the target memory in the back-end flow.
+
+`make run-verilog` converts the SoC with RAM1 on macros and simulates `dist/leaf_soc.v` in Icarus Verilog with `tbs/verilog/`: `leaf_soc_tb.v` and `sram_dp.v`, a behavioural model of the macro. The testbench loads `PROGRAM` into the eight macros, sends `RAM1_JUMP_CMD` and prints the UART. It takes `PROGRAM`, `RUN_CYCLES` and `QPE_IF`, and does not support `BOOT_RAM0`.
 
 `make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3); RAM1 is left out unless `RAM1=1`, and is then flip-flops.
 
