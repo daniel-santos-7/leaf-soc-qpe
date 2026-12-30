@@ -40,6 +40,9 @@ FLAT_LIB  = $(FLAT_DIR)/lib/work-obj93.cf
 RTL_TAR   = $(DISTDIR)/leaf_soc_rtl.tar
 VLOG_OUT  = $(DISTDIR)/leaf_soc.v
 VLOG_CFG  = $(WORKDIR)/vlog.cfg
+VERSION   = $(shell git describe --tags --always --dirty)
+REL_VLOG  = $(WORKDIR)/release/leaf_soc.v
+REL_PKG   = $(DISTDIR)/leaf-soc-qpe-$(VERSION).tar.gz
 VSIM_DIR  = $(WORKDIR)/vsim
 VSIM_VVP  = $(VSIM_DIR)/leaf_soc_tb.vvp
 VSIM_HEX  = $(foreach b,0 1 2 3,$(foreach h,lo hi,$(VSIM_DIR)/ram1_$(b)_$(h).hex))
@@ -59,7 +62,7 @@ $(error run-verilog and area-tech need $(TECH_SRAM))
 endif
 endif
 
-ifeq ($(filter boot $(RTL_TAR) verilog area area-tech syn-check clean,$(MAKECMDGOALS)),)
+ifeq ($(filter boot $(RTL_TAR) verilog release area area-tech syn-check clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
 $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
 endif
@@ -73,7 +76,7 @@ endif
 endif
 endif
 
-.PHONY: run run-verilog boot verilog area area-tech syn-check clean
+.PHONY: run run-verilog boot verilog release area area-tech syn-check clean
 
 $(WORKDIR) $(WAVESDIR) $(DISTDIR) $(AREA_DIR) $(SYNC_DIR) $(VSIM_DIR):
 	@mkdir -p $@
@@ -129,12 +132,23 @@ VLOG_GENERICS = -gQPE_IF_COP=$(COP) -gRAM1_EN=$(RAM1_EN) -gRAM1_MACRO=$(VLOG_MAC
 $(VLOG_CFG): scripts/write_if_changed.sh FORCE | $(WORKDIR)
 	@echo "$(VLOG_GENERICS)" | sh scripts/write_if_changed.sh $@
 
-$(VLOG_OUT): $(FLAT_LIB) $(VLOG_CFG) | $(DISTDIR)
-	@cd $(FLAT_DIR) && $(GHDL) --synth --workdir=lib --out=verilog $(VLOG_GENERICS) leaf_soc > $(abspath $@).tmp 2> synth.log || { tail -20 synth.log; exit 1; }
-	@mv $@.tmp $@
+$(VLOG_OUT): $(FLAT_LIB) $(VLOG_CFG) scripts/synth_verilog.sh | $(DISTDIR)
+	@sh scripts/synth_verilog.sh $(FLAT_DIR) $@ $(VLOG_GENERICS)
 	@echo "$@: QPE_IF_COP=$(COP), RAM1_EN=$(RAM1_EN), RAM1_MACRO=$(VLOG_MACRO), $$(grep -c '^module' $@) modules"
 
 verilog: $(VLOG_OUT)
+
+REL_GENERICS = -gQPE_IF_COP=true -gRAM1_EN=true -gRAM1_MACRO=true
+
+$(REL_VLOG): $(FLAT_LIB) scripts/synth_verilog.sh
+	@mkdir -p $(@D)
+	@sh scripts/synth_verilog.sh $(FLAT_DIR) $@ $(REL_GENERICS)
+
+$(REL_PKG): $(REL_VLOG) scripts/release.sh | $(DISTDIR)
+	@sh scripts/release.sh $@ $(VERSION) $(FLAT_DIR) $(REL_VLOG) "$(REL_GENERICS)"
+	@echo "$@"
+
+release: $(REL_PKG)
 
 run-verilog: VLOG_MACRO = true
 
