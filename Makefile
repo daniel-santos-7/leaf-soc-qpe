@@ -8,6 +8,7 @@ ROLE       ?=
 COLL       ?=
 TRAP       ?=
 BOOT_RAM0  ?=
+UART_LOAD  ?=
 RAM0       ?=
 RAM1       ?=
 RAM1_MACRO ?=
@@ -64,12 +65,6 @@ ifeq ($(RAM0),0)
 ifneq ($(filter 1,$(BOOT_RAM0) $(DBG) $(ROLE) $(COLL)),)
 $(error RAM0=0: BOOT_RAM0, DBG, ROLE and COLL need RAM0)
 endif
-endif
-endif
-
-ifneq ($(filter run-verilog,$(MAKECMDGOALS)),)
-ifeq ($(BOOT_RAM0),1)
-$(error run-verilog preloads RAM1 and has no BOOT_RAM0)
 endif
 endif
 
@@ -148,11 +143,13 @@ run-verilog: VLOG_MACRO = true
 $(VSIM_VVP): $(VLOG_OUT) $(VTB_SRC) | $(VSIM_DIR)
 	@iverilog -g2005 -o $@ $^
 
-$(VSIM_HEX): $(WORKDIR)/program.bin | $(VSIM_DIR)
-	@cat $< /dev/zero | head -c 32768 | od -An -v -tx4 -w4 > $@
+VSIM_LOAD = $(if $(filter 1,$(BOOT_RAM0)),ram0,$(if $(filter 1,$(UART_LOAD)),ram1))
+
+$(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)
+	@cat $(PROGRAM) /dev/zero | head -c 32768 | od -An -v -tx1 -w1 | sh scripts/write_if_changed.sh $@
 
 run-verilog: $(VSIM_VVP) $(VSIM_HEX)
-	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES)
+	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(VSIM_LOAD),+load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)))
 
 AREA_GENERICS = -gQPE_IF_COP=$(COP) -gRAM0_EN=$(RAM0_EN) -gRAM1_EN=$(call on1,$(RAM1)) -gRAM1_MACRO=false
 AREA_YS = "ghdl --workdir=$(RTL_DIR) $(AREA_GENERICS) leaf_soc" \

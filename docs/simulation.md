@@ -51,6 +51,7 @@ To build and simulate the project, ensure the following tools are installed:
 | `COLL` | *(none)* | `1` runs the RAM1 store/fetch collision check with `sw/asm/coll-test` |
 | `TRAP` | *(none)* | `1` runs the boot ROM trap handler check with `sw/asm/trap-test` (ends with `TRAP ok`) |
 | `BOOT_RAM0` | *(none)* | `1` uploads `PROGRAM` over the UART into RAM0 and starts it there, instead of preloading RAM1 (slow) |
+| `UART_LOAD` | *(none)* | `1` makes `run-verilog` upload `PROGRAM` over the UART into RAM1 and start it, instead of preloading it (slow) |
 | `RAM0` | *(none)* | `0` builds the SoC without RAM0; refused with `BOOT_RAM0`, `DBG`, `ROLE` or `COLL` |
 | `RAM1` | *(none)* | `0` builds the SoC without RAM1; needs `BOOT_RAM0=1` |
 | `RAM1_MACRO` | *(none)* | `0` builds RAM1 from flip-flops instead of macros; it is not preloaded, so it needs `BOOT_RAM0=1` |
@@ -83,7 +84,7 @@ ghdl -a $(cat files.f) && ghdl --synth --out=verilog -gQPE_IF_COP=false -gRAM1_E
 
 The package holds no technology file. With `RAM1_MACRO=true`, each of the eight RAM1 macros is an `sram_dp` black box (`rtl/soc/sram_dp.vhd` has its ports); the integrator supplies `sram_dp` for the target memory in the back-end flow.
 
-`make run-verilog` converts the SoC with RAM1 on macros and simulates `dist/leaf_soc.v` in Icarus Verilog with `tbs/verilog/`: `leaf_soc_tb.v`, `sram_dp.v`, a behavioural model of the macro, and `uart_model.v`, which sends bytes to the SoC and prints what it receives. The testbench loads `PROGRAM` into the eight macros, sends `RAM1_JUMP_CMD` and prints the UART. It takes `PROGRAM`, `RUN_CYCLES` and `QPE_IF`, and does not support `BOOT_RAM0`.
+`make run-verilog` converts the SoC with RAM1 on macros and simulates `dist/leaf_soc.v` in Icarus Verilog with `tbs/verilog/`: `leaf_soc_tb.v`, `sram_dp.v`, a behavioural model of the macro, `uart_model.v`, which sends bytes to the SoC and prints what it receives, `boot_host.v`, the host side of the boot ROM protocol, and `clock_reset.v`, the clock and reset. The testbench loads `PROGRAM` into the eight macros, sends `RAM1_JUMP_CMD` and prints the UART; with `UART_LOAD=1` or `BOOT_RAM0=1` it uploads `PROGRAM` through the boot ROM into RAM1 or RAM0 instead. It takes `PROGRAM`, `RUN_CYCLES`, `QPE_IF`, `UART_LOAD` and `BOOT_RAM0`.
 
 `make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3); RAM1 is left out unless `RAM1=1`, and is then flip-flops.
 

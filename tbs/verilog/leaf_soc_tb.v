@@ -9,15 +9,17 @@
 
 module leaf_soc_tb;
 
-    localparam CLK_PERIOD   = 10;
-    localparam BAUD_PERIOD  = 8680;
-    localparam RAM_JUMP_CMD = 8'h4A;
-    localparam ACK          = 8'h06;
-    localparam OUT_BITS     = 10;
-    localparam WORDS        = 2048;
+    localparam CLK_PERIOD    = 10;
+    localparam BAUD_PERIOD   = 8680;
+    localparam RAM_JUMP_CMD  = 8'h4A;
+    localparam RAM_LOAD_CMD  = 8'h4C;
+    localparam RAM0_JUMP_CMD = 8'h6A;
+    localparam RAM0_LOAD_CMD = 8'h6C;
+    localparam OUT_BITS      = 10;
+    localparam WORDS         = 2048;
 
-    reg  clk;
-    reg  rst_n;
+    wire clk;
+    wire rst_n;
     wire rx;
     wire tx;
 
@@ -65,43 +67,65 @@ module leaf_soc_tb;
         .dac_dat (10'b0100100011)
     );
 
-    reg [31:0]    image [0:4*WORDS-1];
+    reg [7:0]     image [0:16*WORDS-1];
     reg [8*256:1] image_file;
+    reg [8*8:1]   load;
+    integer       size;
     integer       w;
 
     initial begin
-        if ($value$plusargs("image=%s", image_file))
+        if (!$value$plusargs("image=%s", image_file))
+            image_file = "";
+        if (!$value$plusargs("load=%s", load))
+            load = "";
+        if (!$value$plusargs("size=%d", size))
+            size = 0;
+        for (w = 0; w < 16*WORDS; w = w + 1)
+            image[w] = 8'h00;
+        if (load == "")
             $readmemh(image_file, image);
         for (w = 0; w < WORDS; w = w + 1) begin
-            uut.ram1_gen_soc_ram1.\macro_gen_macros[0]_macro_lo .mem[w] = image[w][15:0];
-            uut.ram1_gen_soc_ram1.\macro_gen_macros[0]_macro_hi .mem[w] = image[w][31:16];
-            uut.ram1_gen_soc_ram1.\macro_gen_macros[1]_macro_lo .mem[w] = image[WORDS+w][15:0];
-            uut.ram1_gen_soc_ram1.\macro_gen_macros[1]_macro_hi .mem[w] = image[WORDS+w][31:16];
-            uut.ram1_gen_soc_ram1.\macro_gen_macros[2]_macro_lo .mem[w] = image[2*WORDS+w][15:0];
-            uut.ram1_gen_soc_ram1.\macro_gen_macros[2]_macro_hi .mem[w] = image[2*WORDS+w][31:16];
-            uut.ram1_gen_soc_ram1.\macro_gen_macros[3]_macro_lo .mem[w] = image[3*WORDS+w][15:0];
-            uut.ram1_gen_soc_ram1.\macro_gen_macros[3]_macro_hi .mem[w] = image[3*WORDS+w][31:16];
+            uut.ram1_gen_soc_ram1.\macro_gen_macros[0]_macro_lo .mem[w] = {image[4*w+1], image[4*w]};
+            uut.ram1_gen_soc_ram1.\macro_gen_macros[0]_macro_hi .mem[w] = {image[4*w+3], image[4*w+2]};
+            uut.ram1_gen_soc_ram1.\macro_gen_macros[1]_macro_lo .mem[w] = {image[4*(WORDS+w)+1], image[4*(WORDS+w)]};
+            uut.ram1_gen_soc_ram1.\macro_gen_macros[1]_macro_hi .mem[w] = {image[4*(WORDS+w)+3], image[4*(WORDS+w)+2]};
+            uut.ram1_gen_soc_ram1.\macro_gen_macros[2]_macro_lo .mem[w] = {image[4*(2*WORDS+w)+1], image[4*(2*WORDS+w)]};
+            uut.ram1_gen_soc_ram1.\macro_gen_macros[2]_macro_hi .mem[w] = {image[4*(2*WORDS+w)+3], image[4*(2*WORDS+w)+2]};
+            uut.ram1_gen_soc_ram1.\macro_gen_macros[3]_macro_lo .mem[w] = {image[4*(3*WORDS+w)+1], image[4*(3*WORDS+w)]};
+            uut.ram1_gen_soc_ram1.\macro_gen_macros[3]_macro_hi .mem[w] = {image[4*(3*WORDS+w)+3], image[4*(3*WORDS+w)+2]};
         end
     end
 
-    uart_model #(.BAUD_PERIOD(BAUD_PERIOD)) uart (
+    boot_host #(.BAUD_PERIOD(BAUD_PERIOD), .IMAGE_BYTES(16*WORDS)) boot (
         .rx (tx),
         .tx (rx)
     );
 
-    initial clk = 1'b0;
-    always #(CLK_PERIOD/2) clk = ~clk;
+    clock_reset #(.CLK_PERIOD(CLK_PERIOD)) clock (
+        .clk   (clk),
+        .rst_n (rst_n)
+    );
 
     initial begin
         if (!$value$plusargs("cycles=%d", run_cycles))
             run_cycles = 500000;
-        rst_n = 1'b0;
-        repeat (3) @(posedge clk);
-        rst_n = 1'b1;
-        repeat (516) @(posedge clk);
-        uart.send(RAM_JUMP_CMD);
-        uart.wait_byte(ACK, 20*BAUD_PERIOD);
-        repeat (run_cycles) @(posedge clk);
+        $display("leaf_soc_tb: start");
+        clock.reset(3);
+        clock.wait_cycles(516);
+        if (load == "ram1") begin
+            $display("leaf_soc_tb: uploading %0d bytes into RAM1", size);
+            boot.send_program(image_file, size, RAM_LOAD_CMD, RAM_JUMP_CMD);
+        end else if (load == "ram0") begin
+            $display("leaf_soc_tb: uploading %0d bytes into RAM0", size);
+            boot.send_program(image_file, size, RAM0_LOAD_CMD, RAM0_JUMP_CMD);
+        end else begin
+            $display("leaf_soc_tb: RAM1 preloaded, jumping to it");
+            boot.command(RAM_JUMP_CMD);
+        end
+        $display("leaf_soc_tb: program started, running %0d cycles", run_cycles);
+        clock.wait_cycles(run_cycles);
+        $display("");
+        $display("leaf_soc_tb: end at %0d ns", $time);
         $finish;
     end
 

@@ -29,8 +29,10 @@ module uart_model #(
             data[r] = rx;
         end
         #(BAUD_PERIOD);
-        $write("%c", data);
-        $fflush;
+        if (data >= 8'h20 || data == 8'h0a || data == 8'h0d || data == 8'h09) begin
+            $write("%c", data);
+            $fflush;
+        end
         -> received;
     end
 
