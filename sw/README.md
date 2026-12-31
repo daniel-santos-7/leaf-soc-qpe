@@ -16,6 +16,8 @@ The bootloader in the SoC's boot ROM: UART loader and trap handler. It is built 
 
 ## Programs
 
+`make` in `asm/` or `c/` builds every program in that folder, and `make clean` cleans them; `make <program>` builds one and `make list` names them all.
+
 ### Assembly (`asm/`)
 
 | Folder | Description |
