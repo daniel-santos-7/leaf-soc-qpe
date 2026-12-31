@@ -32,7 +32,9 @@ module leaf_soc_tb;
     wire pad_sclk = sclk_oe ? sclk_o : 1'b0;
     wire pad_cs_n = cs_n_oe ? cs_n_o : 1'b1;
     wire pad_mosi = mosi_oe ? mosi_o : 1'b0;
-    wire pad_miso = miso_oe ? miso_o : 1'b0;
+    wire flash_cs_n = cs_n_oe ? cs_n_o : 1'b1;
+    wire flash_miso;
+    wire pad_miso = miso_oe ? miso_o : (flash_miso === 1'bz ? 1'b0 : flash_miso);
 
     localparam [7:0] GPIO_EXT = 8'b10100101;
     wire [7:0] gpio_o, gpio_oe;
@@ -82,6 +84,7 @@ module leaf_soc_tb;
             size = 0;
         for (w = 0; w < 16*WORDS; w = w + 1)
             image[w] = 8'h00;
+        flash.load(image_file);
         if (load == "")
             $readmemh(image_file, image);
         for (w = 0; w < WORDS; w = w + 1) begin
@@ -95,6 +98,13 @@ module leaf_soc_tb;
             uut.ram1_gen_soc_ram1.\macro_gen_macros[3]_macro_hi .mem[w] = {image[4*(3*WORDS+w)+3], image[4*(3*WORDS+w)+2]};
         end
     end
+
+    spi_flash_model flash (
+        .sclk (pad_sclk),
+        .cs_n (flash_cs_n),
+        .mosi (pad_mosi),
+        .miso (flash_miso)
+    );
 
     boot_host #(.BAUD_PERIOD(BAUD_PERIOD), .IMAGE_BYTES(16*WORDS)) boot (
         .rx (tx),
