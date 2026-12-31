@@ -17,37 +17,124 @@ At reset the bootloader points `mtvec` at its trap handler and sets the UART div
 (`0x364`), 115200 baud at 100 MHz. It does not set a stack pointer or clear memory. It then waits
 for a command.
 
-## Commands
+## Protocol
 
-The host sends one command byte at a time. Every reply is one byte: `ACK` (`0x06`) or `NAK`
-(`0x15`).
+### Serial Line
 
-| Command | Byte | Action |
-|---------|------|--------|
-| `RAM1_LOAD_CMD` | `0x4C` (`L`) | Load a program into RAM1 (`0x90000000`) |
-| `RAM1_JUMP_CMD` | `0x4A` (`J`) | Answer `ACK` and jump to `0x90000000` |
-| `RAM0_LOAD_CMD` | `0x6C` (`l`) | Load a program into RAM0 (`0x80000000`) |
-| `RAM0_JUMP_CMD` | `0x6A` (`j`) | Answer `ACK` and jump to `0x80000000` |
+UART, 115200 baud at 100 MHz, 8 data bits LSB first, no parity, 1 stop bit (8N1), no flow control.
+Every message is a whole number of bytes. The bootloader never sends anything on its own: it only
+answers, with one byte.
 
-Any other byte is answered with `NAK` and ignored. A load ends back in the command loop: the host
-sends the jump command to start the program.
+| Byte | Name | Direction | Meaning |
+|------|------|-----------|---------|
+| `0x4C` (`L`) | `RAM1_LOAD_CMD` | host → SoC | Load a program into RAM1 (`0x90000000`) |
+| `0x4A` (`J`) | `RAM1_JUMP_CMD` | host → SoC | Jump to `0x90000000` |
+| `0x6C` (`l`) | `RAM0_LOAD_CMD` | host → SoC | Load a program into RAM0 (`0x80000000`) |
+| `0x6A` (`j`) | `RAM0_JUMP_CMD` | host → SoC | Jump to `0x80000000` |
+| `0x06` | `ACK` | SoC → host | Command accepted, or part received with a correct CRC |
+| `0x15` | `NAK` | SoC → host | Unknown command, or part received with a wrong CRC |
 
-## Load Protocol
+### Commands
 
-After a load command the bootloader answers `ACK`, then takes:
+The bootloader waits for one command byte at a time and answers each with one byte. A command that
+completes leaves the bootloader waiting for the next one, except a jump, which hands the CPU to the
+program.
 
-1. **Size:** the image size in bytes, 4 bytes little-endian, followed by their CRC-8. `ACK`
-   accepts it; on `NAK` the host sends the size and CRC again.
-2. **Blocks:** the image in 1024-byte blocks, each followed by its CRC-8. `ACK` accepts the block;
-   on `NAK` the host sends the same block again.
-3. **Remainder:** if the size is not a multiple of 1024, the last `size mod 1024` bytes, followed
-   by their CRC-8, with the same `ACK`/`NAK` rule.
+#### `RAM1_LOAD_CMD`: `0x4C` (`L`)
 
-The image is written from the RAM's base address, in order. Each CRC covers only the bytes of its
-own part (size, block or remainder) and starts from 0.
+Loads a program into RAM1, at `0x90000000`.
 
-The bootloader does not check the size: it must be non-zero and fit in the RAM (32 KB for RAM1,
-1 KB for RAM0, stack included). A program for RAM0 must be linked at `0x80000000`.
+| Step | Host sends | SoC answers |
+|------|------------|-------------|
+| 1 | `4C` | `ACK` |
+| 2 | the [load sequence](#load-sequence): size, blocks and remainder, each with its CRC-8 | `ACK` or `NAK` per part |
+
+At the end the bootloader waits for a command; the program does not start until a
+`RAM1_JUMP_CMD`. The size must be 1 to 32768 bytes.
+
+#### `RAM1_JUMP_CMD`: `0x4A` (`J`)
+
+Starts the program in RAM1.
+
+| Step | Host sends | SoC answers |
+|------|------------|-------------|
+| 1 | `4A` | `ACK` |
+
+The bootloader writes `ACK` into the UART and jumps to `0x90000000` at once, so the `ACK` goes out
+while the program is already running. The jump does not check that a program was loaded: it also
+starts a program that was already in RAM1, and it runs whatever RAM1 holds otherwise.
+
+#### `RAM0_LOAD_CMD`: `0x6C` (`l`)
+
+Loads a program into RAM0, at `0x80000000`, exactly as `RAM1_LOAD_CMD` does for RAM1. The size must
+be 1 to 1024 bytes, and the program must be linked at `0x80000000` and leave room for its stack.
+
+#### `RAM0_JUMP_CMD`: `0x6A` (`j`)
+
+Starts the program in RAM0, at `0x80000000`, exactly as `RAM1_JUMP_CMD` does for RAM1. RAM0 is not
+cleared at reset, so a jump without a load runs whatever it holds.
+
+#### Any other byte
+
+Answered with `NAK` and dropped; the bootloader keeps waiting for a command. A host can use this to
+check that the bootloader is waiting for a command: any byte that is not a command must come back as
+`NAK`. During a load the same byte is taken as data instead.
+
+#### State at the jump
+
+When a jump starts a program:
+
+- `pc` is the base of the RAM; `sp` is not set, so the program's startup code sets it, and `ra`
+  does not lead back to the bootloader, so the program must not return;
+- `mtvec` still points at the bootloader's [trap handler](#trap-handler), and interrupts are disabled
+  (`mstatus.MIE` = 0, as at reset);
+- the UART runs at 115200 baud (divider 868), and the jump's `ACK` may still be in its TX FIFO;
+- the other registers hold what the bootloader left in them.
+
+### Load Sequence
+
+After the `ACK` to a load command, the host sends the image in parts. Each part is a run of data
+bytes followed by one CRC-8 byte over those bytes, computed from 0. The bootloader answers each part
+with `ACK` or `NAK`:
+
+| Part | Data bytes | On `ACK` | On `NAK` |
+|------|------------|----------|----------|
+| Size | 4: the image size in bytes, little-endian | Go to the first block | Send the size again |
+| Block | 1024 | Go to the next block | Send the same block again |
+| Remainder | `size mod 1024`, only if not zero | Back to the command loop | Send the remainder again |
+
+There are `size / 1024` blocks (rounded down); after the last part the bootloader returns to the
+command loop. The bytes are stored in order from the RAM's base address as they arrive, before the
+CRC is checked, so a resent part simply overwrites the same addresses. The size is stored at the
+base too and is overwritten by the image.
+
+The host must wait for the answer to each part before sending the next one. Within a part it can
+send the bytes back to back: the bootloader handles each byte well within one byte time.
+
+Loading 2500 bytes (`0x9C4`) into RAM1:
+
+| Host sends | SoC answers |
+|------------|-------------|
+| `4C` | `06` |
+| `C4 09 00 00`, CRC `C8` | `06` |
+| bytes 0–1023, CRC | `06` |
+| bytes 1024–2047, CRC | `06` |
+| bytes 2048–2499, CRC | `06` |
+| `4A` | `06`, then the program runs |
+
+### Errors and Recovery
+
+The bootloader has no timeout, does not check the size and does not echo. It counts bytes, so a
+byte lost or added on the line shifts every later byte. A lost byte makes the host's CRC byte count
+as data: the bootloader keeps waiting for more bytes and the host sees no answer. An added byte ends
+the part one byte early, and the answer arrives while the host is still sending. The simplest way
+out is a reset. Without one, the host can send filler bytes (`0x00`, for instance) one at a time until an
+answer arrives, which ends the current part: after a `NAK` it sends that part again; an `ACK` means
+the part was accepted with filler in it, so the host finishes the load and loads again.
+
+The size must be non-zero and fit in the RAM (32 KB for RAM1, 1 KB for RAM0, stack included); a
+size of 0 or one that does not fit writes outside the RAM ([#34](https://github.com/daniel-santos-7/leaf-soc-qpe/issues/34)).
+A program for RAM0 must be linked at `0x80000000`.
 
 ### CRC-8
 
