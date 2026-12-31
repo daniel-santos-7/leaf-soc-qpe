@@ -5,8 +5,13 @@ SW_ITERATIONS ?= 1000
 LOG_DIR       = logs
 LOG_FILE      = $(LOG_DIR)/coremark-$(shell date +%Y%m%d-%H%M%S).log
 LOG_LATEST    = $(LOG_DIR)/coremark-latest.log
+BOOT_DIR      = boot
+BOOT_PKG      = $(BOOT_DIR)/boot_pkg.vhd
+ROM_SIZE      = 512
 
-.PHONY: all coremark run run-quick clean upload monitor
+.DELETE_ON_ERROR:
+
+.PHONY: all coremark run run-quick boot clean upload monitor
 
 all: coremark run
 
@@ -26,8 +31,17 @@ run-quick: coremark
 	@ln -sf $(notdir $(LOG_FILE)) $(LOG_LATEST)
 	@echo "Log saved: $(LOG_FILE) (quick mode)"
 
+boot:
+	$(MAKE) -C $(BOOT_DIR)
+	$(MAKE) $(BOOT_PKG)
+
+$(BOOT_PKG): utils/boot.py $(BOOT_DIR)/boot.bin
+	python3 utils/boot.py $(BOOT_DIR)/boot.bin $(ROM_SIZE) > $@
+
 clean:
 	$(MAKE) -C $(COREMARK_DIR) clean
+	$(MAKE) -C $(BOOT_DIR) clean
+	rm -f $(BOOT_PKG)
 	rm -rf $(LOG_DIR)
 
 BIN    ?= ./c/hello-world/hello-world.bin

@@ -12,7 +12,7 @@ Software for the Leaf SoC:
 
 ## Boot ROM (`boot/`)
 
-The bootloader in the SoC's boot ROM: UART loader and trap handler. It is built into `boot_pkg.vhd` for `rtl/soc/` (`make boot` from the repository root); [its README](boot/README.md) describes the protocol.
+The bootloader in the SoC's boot ROM: UART loader and trap handler. `make boot` here builds it into `boot/boot_pkg.vhd`, and `make boot` from the repository root also copies that to `rtl/soc/`; [its README](boot/README.md) describes the protocol.
 
 ## Programs
 

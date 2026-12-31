@@ -8,8 +8,8 @@ loads a program over the UART into RAM0 or RAM1 and jumps to it.
 | `start.S` | Command loop, load protocol and trap handler |
 | `crc.S` | `crc8_update` |
 | `../asm/common/uart.S` | `uart_set_baud`, `uart_read`, `uart_write` (blocking, by polling `STAT`) |
-| `../utils/boot.py` | Turns `boot.bin` into the VHDL package `boot_pkg.vhd` |
-| `Makefile` | Builds `boot.elf`, `boot.bin`, `boot.debug` (disassembly) and `boot_pkg.vhd` |
+| `Makefile` | Builds `boot.elf`, `boot.bin` and `boot.debug` (disassembly) |
+| `../utils/boot.py` | Turns `boot.bin` into the VHDL package `boot_pkg.vhd`, run by `sw/Makefile` |
 
 ## Startup
 
@@ -167,12 +167,14 @@ traps the same way.
 ## Building
 
 ```bash
-make -C sw/boot      # boot.elf, boot.bin, boot.debug and boot_pkg.vhd
-make boot                # from the repository root: also copies boot_pkg.vhd to rtl/soc/ if it changed
+make -C sw/boot   # boot.elf, boot.bin and boot.debug
+make -C sw boot   # the same, then boot_pkg.vhd
+make boot         # from the repository root: the same, then copies boot_pkg.vhd to rtl/soc/ if it changed
 ```
 
-`sw/utils/boot.py <binary> <size>` writes `boot_pkg.vhd`, which holds the image as 32-bit words. It fails if
-the binary is larger than the ROM or not a multiple of 4 bytes. All 128 words of the ROM are in
+`sw/utils/boot.py <binary> <size>` writes `boot_pkg.vhd`, which holds the image as 32-bit words;
+`sw/Makefile` runs it with the ROM size, 512. It fails if the binary is larger than the ROM or not a
+multiple of 4 bytes, and the make then deletes `boot_pkg.vhd`, so nothing is copied to `rtl/soc/`. All 128 words of the ROM are in
 use, so new code has to replace old.
 
 The host side of the protocol for RAM1 is `sw/utils/load_bin.py` (`make -C sw upload`).
