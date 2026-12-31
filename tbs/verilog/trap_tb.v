@@ -9,30 +9,42 @@
 
 module trap_tb;
 
-    localparam [7:0] RAM_JUMP_CMD = 8'h4A;
-    localparam [7:0] ACK          = 8'h06;
     localparam       TRAP_CHARS   = 29;
     localparam [8*TRAP_CHARS:1] TRAP_LINE = "! 00000001 10000000 10000000\n";
     localparam       TRAP_TIMEOUT = 1000000;
 
-    integer t;
-    integer k;
+    reg [8*256:1] image_file;
+    integer       run_cycles;
+    integer       t;
+    integer       k;
 
-    leaf_soc_env env ();
+    leaf_soc_harness soc ();
 
     initial begin
-        env.start;
+        if (!$value$plusargs("image=%s", image_file))
+            image_file = "";
+        if (!$value$plusargs("cycles=%d", run_cycles))
+            run_cycles = 500000;
+
+        soc.preload(image_file);
+
+        $display("trap_tb: start");
+        soc.reset(3);
+        soc.wait_cycles(516);
+        soc.jump_ram1;
         for (k = 1; k <= 2; k = k + 1) begin
             for (t = TRAP_CHARS; t >= 1; t = t - 1)
-                env.boot.uart.expect(TRAP_LINE[8*t -: 8], TRAP_TIMEOUT);
-            if (k == 1) begin
-                env.boot.uart.send(RAM_JUMP_CMD);
-                env.boot.uart.wait_byte(ACK, TRAP_TIMEOUT);
-            end
+                soc.uart_expect(TRAP_LINE[8*t -: 8], TRAP_TIMEOUT);
+            if (k == 1)
+                soc.jump_ram1;
         end
         $display("");
-        $display("leaf_soc_tb: TRAP ok");
-        env.finish;
+        $display("trap_tb: TRAP ok");
+        $display("trap_tb: program started, running %0d cycles", run_cycles);
+        soc.wait_cycles(run_cycles);
+        $display("");
+        $display("trap_tb: end at %0d ns", $time);
+        $finish;
     end
 
 endmodule

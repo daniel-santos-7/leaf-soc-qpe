@@ -43,7 +43,8 @@ VERSION   = $(shell git describe --tags --always --dirty)
 REL_VLOG  = $(WORKDIR)/release/leaf_soc.v
 REL_PKG   = $(DISTDIR)/leaf-soc-qpe-$(VERSION).tar.gz
 VSIM_DIR  = $(WORKDIR)/vsim
-VSIM_TOP  = $(if $(filter 1,$(DBG)),dbg_tb,$(if $(filter 1,$(TRAP)),trap_tb,leaf_soc_tb))
+VSIM_LOAD = $(if $(filter 1,$(BOOT_RAM0)),ram0,$(if $(filter 1,$(UART_LOAD)),ram1))
+VSIM_TOP  = $(if $(filter 1,$(DBG)),dbg_tb,$(if $(filter 1,$(TRAP)),trap_tb,$(if $(VSIM_LOAD),upload_tb,preload_tb)))
 VSIM_VVP  = $(VSIM_DIR)/$(VSIM_TOP).vvp
 VSIM_HEX  = $(VSIM_DIR)/program.hex
 AREA_DIR  = $(WORKDIR)/area
@@ -147,7 +148,6 @@ run-verilog: VLOG_MACRO = true
 $(VSIM_VVP): $(VLOG_OUT) $(VTB_SRC) | $(VSIM_DIR)
 	@iverilog -g2005 -s $(VSIM_TOP) -o $@ $^
 
-VSIM_LOAD = $(if $(filter 1,$(BOOT_RAM0)),ram0,$(if $(filter 1,$(UART_LOAD)),ram1))
 
 $(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)
 	@cat $(PROGRAM) /dev/zero | head -c 32768 | od -An -v -tx1 -w1 | sh scripts/write_if_changed.sh $@
