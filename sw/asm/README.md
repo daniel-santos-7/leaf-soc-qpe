@@ -39,12 +39,13 @@ Run from the repository root with `make run PROGRAM=sw/asm/<name>/<name>.bin`, p
 A folder with the sources and a Makefile:
 
 ```Makefile
+COMMON_DIR = ../common
 APP_EXE  = my-program
 APP_SRC  = start.S
 
 RISCV_GCC_OPTS = -nostartfiles -nostdlib -Ttext 0x90000000 -march=$(MARCH) -mabi=$(MABI) -O0
 
-include ../common/common.mk
+include $(COMMON_DIR)/common.mk
 ```
 
 Every program here sets `RISCV_GCC_OPTS` that way: the code starts at `0x90000000` and the first instruction of the first source in `APP_SRC` runs first, with `_start` as the conventional label. Nothing runs before it:
@@ -59,7 +60,7 @@ Without `RISCV_GCC_OPTS`, `common.mk` builds with `-Os` and links with `common/s
 
 ## Shared Code (`common/`)
 
-Include files are pulled in with `.include "../common/<file>"`; `uart.S` is added to `APP_SRC`.
+Include files are pulled in with `.include "../common/<file>"`; `uart.S` is added to `APP_SRC` as `$(COMMON_DIR)/uart.S`.
 
 | File | Contents |
 |------|----------|

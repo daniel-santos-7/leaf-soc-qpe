@@ -42,23 +42,25 @@ The pulse programs need a SoC built for their interface: `QPE_IF=COP` (the defau
 A folder with the sources and a Makefile that names the program and includes the shared rules:
 
 ```Makefile
+COMMON_DIR = ../common
 APP_EXE = my-program
-include ../common/common.mk
+include $(COMMON_DIR)/common.mk
 ```
 
 | Variable | Default |
 |----------|---------|
+| `COMMON_DIR` | `../common`; every path to the shared code goes through it |
 | `APP_SRC` | every `*.c`, `*.cpp`, `*.s` and `*.S` in the folder, plus `STARTUP` and `SYSCALLS` |
-| `STARTUP` | `../common/crt0.S` |
-| `SYSCALLS` | `../common/syscalls.c` |
-| `LDSCRIPT` | `../common/soc.ld` |
+| `STARTUP` | `$(COMMON_DIR)/crt0.S` |
+| `SYSCALLS` | `$(COMMON_DIR)/syscalls.c` |
+| `LDSCRIPT` | `$(COMMON_DIR)/soc.ld` |
 | `RISCV_GCC_OPTS` | `-Os`, linked with `LDSCRIPT`, newlib and section garbage collection |
 
 **Startup:** `crt0.S` clears `.bss`, sets `sp` to the top of RAM1 and `gp`, and calls `main`; if `main` returns, it loops forever. The program is loaded whole into RAM1, so `.data` needs no copy. The boot ROM leaves the UART at 115200 baud.
 
 **Size:** RAM1 holds 32 KB, code, data and stack together. newlib's full `printf` alone is larger, so a program that uses `printf` adds `-specs=nano.specs` (newlib-nano) to `RISCV_GCC_OPTS`; `hello-world` shows the line. newlib-nano's `printf` leaves out `%f` unless the link adds `-u _printf_float`.
 
-**Without newlib's stdio:** list the sources in `APP_SRC` and leave out `SYSCALLS`, e.g. `APP_SRC = main.c ../common/leaf.c ../common/qpe.c $(STARTUP)`, and print with `uart_puts`. The pulse programs do this to stay under 2 KB.
+**Without newlib's stdio:** list the sources in `APP_SRC` and leave out `SYSCALLS`, e.g. `APP_SRC = main.c $(COMMON_DIR)/leaf.c $(COMMON_DIR)/qpe.c $(STARTUP)`, and print with `uart_puts`. The pulse programs do this to stay under 2 KB.
 
 **RAM0:** data placed there with `__attribute__((section(".ram0")))` is neither loaded nor cleared. See the [memory map](../../docs/README.md#memory-map).
 

@@ -1,4 +1,5 @@
-PROGRAMS := $(sort $(filter-out common,$(patsubst %/Makefile,%,$(wildcard */Makefile))))
+COMMON_DIR = common
+PROGRAMS := $(sort $(filter-out $(COMMON_DIR),$(patsubst %/Makefile,%,$(wildcard */Makefile))))
 CLEAN    := $(addprefix clean-,$(PROGRAMS))
 
 .PHONY: all clean list $(PROGRAMS) $(CLEAN)
