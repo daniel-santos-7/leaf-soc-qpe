@@ -17,6 +17,8 @@ module leaf_soc_tb;
     localparam RAM0_LOAD_CMD = 8'h6C;
     localparam OUT_BITS      = 10;
     localparam WORDS         = 2048;
+    localparam [31:0] DBG_ID = 32'h4C454146;
+    localparam [31:0] NOP    = 32'h00000003;
 
     wire clk;
     wire rst_n;
@@ -29,9 +31,10 @@ module leaf_soc_tb;
     wire dac_clk;
 
     wire sclk_o, sclk_oe, cs_n_o, cs_n_oe, mosi_o, mosi_oe, miso_o, miso_oe;
-    wire pad_sclk = sclk_oe ? sclk_o : 1'b0;
-    wire pad_cs_n = cs_n_oe ? cs_n_o : 1'b1;
-    wire pad_mosi = mosi_oe ? mosi_o : 1'b0;
+    wire dbg_sclk, dbg_cs_n, dbg_mosi;
+    wire pad_sclk = sclk_oe ? sclk_o : dbg_sclk;
+    wire pad_cs_n = cs_n_oe ? cs_n_o : dbg_cs_n;
+    wire pad_mosi = mosi_oe ? mosi_o : dbg_mosi;
     wire flash_cs_n = cs_n_oe ? cs_n_o : 1'b1;
     wire flash_miso;
     wire pad_miso = miso_oe ? miso_o : (flash_miso === 1'bz ? 1'b0 : flash_miso);
@@ -41,6 +44,10 @@ module leaf_soc_tb;
     wire [7:0] gpio_i = (gpio_o & gpio_oe) | (GPIO_EXT & ~gpio_oe);
 
     integer run_cycles;
+    reg     dbg_test;
+    reg [31:0] dbg_data;
+    reg [31:0] dbg_stat;
+    reg [63:0] dbg_early;
 
     leaf_soc uut (
         .clk     (clk),
@@ -106,6 +113,14 @@ module leaf_soc_tb;
         .miso (flash_miso)
     );
 
+    dbg_host dbg (
+        .clk  (clk),
+        .miso (pad_miso),
+        .sclk (dbg_sclk),
+        .cs_n (dbg_cs_n),
+        .mosi (dbg_mosi)
+    );
+
     boot_host #(.BAUD_PERIOD(BAUD_PERIOD), .IMAGE_BYTES(16*WORDS)) boot (
         .rx (tx),
         .tx (rx)
@@ -116,7 +131,89 @@ module leaf_soc_tb;
         .rst_n (rst_n)
     );
 
+    task check(input ok, input [8*80:1] msg);
+        begin
+            if (!ok) begin
+                $display("");
+                $display("leaf_soc_tb: DBG: %0s", msg);
+                $finish;
+            end
+        end
+    endtask
+
+    task dbg_check;
+        begin
+            dbg.wait_cycles(4);
+            dbg.id(dbg_data);
+            check(dbg_data === DBG_ID, "bad ID");
+
+            dbg.write(32'h80000000, 32'hDEADBEEF);
+            dbg.read(32'h80000000, dbg_data, dbg_stat);
+            check(dbg_data === 32'hDEADBEEF && dbg_stat === 32'hC0000000, "RAM0 read mismatch");
+
+            dbg.frame(32, 64'h80000001, 10, dbg_early);
+            dbg.xfer(NOP, 32'h0, dbg_data, dbg_stat);
+            check(dbg_data === 32'hDEADBEEF && dbg_stat === 32'hA0000000, "short frame did not report ERR");
+
+            dbg.empty(10);
+            dbg.xfer(NOP, 32'h0, dbg_data, dbg_stat);
+            check(dbg_data === 32'hDEADBEEF && dbg_stat === 32'hA0000000, "empty frame was not ignored");
+
+            dbg.write(32'h80000000, 32'hDEADBEEF);
+            dbg.xfer(NOP, 32'h0, dbg_data, dbg_stat);
+            check(dbg_data === 32'h0 && dbg_stat === 32'hC0000000, "WRITE did not clear the result");
+
+            dbg.command(32'h0000000E, 32'h0);
+            dbg.xfer(NOP, 32'h0, dbg_data, dbg_stat);
+            check(dbg_data === 32'h0 && dbg_stat === 32'hA0000000, "reserved CTRL subcommand did not report ERR");
+
+            dbg.empty(2);
+            dbg.frame(64, {32'h80000009, 32'hCAFEF00D}, 10, dbg_early);
+            dbg.read(32'h80000008, dbg_data, dbg_stat);
+            check(dbg_early[63] === 1'b1 && dbg_data === 32'hCAFEF00D, "command right after an empty frame was dropped");
+
+            dbg.frame(64, {32'h80000005, 32'h12345678}, 2, dbg_early);
+            dbg.frame(64, {32'h80000004, 32'h0}, 10, dbg_early);
+            check(dbg_early === 64'h0, "early frame did not get the busy reply");
+            dbg.xfer(NOP, 32'h0, dbg_data, dbg_stat);
+            check(dbg_data === 32'h0 && dbg_stat === 32'hC0000000, "early frame was not dropped");
+
+            dbg.frame(64, {32'h8000000D, 32'h11111111}, 1, dbg_early);
+            dbg.frame(64, {32'h8000000C, 32'h0}, 10, dbg_early);
+            check(dbg_early[63] === 1'b0, "READY set in a frame 1 cycle after a command");
+            dbg.xfer(NOP, 32'h0, dbg_data, dbg_stat);
+            check(dbg_data === 32'h0 && dbg_stat === 32'hC0000000, "command followed by a frame 1 cycle later did not run or the frame was not dropped");
+
+            dbg.read(32'h00001000, dbg_data, dbg_stat);
+            check(dbg_data === 32'h0 && dbg_stat === 32'hA0000000, "ROM read did not fault");
+
+            dbg.halt;
+            dbg.xfer(NOP, 32'h0, dbg_data, dbg_stat);
+            check(dbg_stat === 32'hD0000000, "bad status after halt");
+
+            dbg.read(32'h90000000, dbg_data, dbg_stat);
+            check(dbg_stat === 32'hD0000000, "RAM1 read faulted");
+
+            dbg.run;
+            dbg.wait_cycles(512);
+            boot.uart.send(RAM_JUMP_CMD);
+            boot.uart.wait_byte(8'h06, 1000000);
+
+            dbg.halt;
+            dbg.xfer(NOP, 32'h0, dbg_data, dbg_stat);
+            check(dbg_stat === 32'hD0000000, "bad status after the second halt");
+            dbg.write(32'h20FFFFFC, 32'h00000001);
+            dbg.wait_cycles(512);
+            boot.uart.send(RAM_JUMP_CMD);
+            boot.uart.wait_byte(8'h06, 1000000);
+
+            $display("");
+            $display("leaf_soc_tb: DBG ok");
+        end
+    endtask
+
     initial begin
+        dbg_test = $test$plusargs("dbg");
         if (!$value$plusargs("cycles=%d", run_cycles))
             run_cycles = 500000;
         $display("leaf_soc_tb: start");
@@ -132,6 +229,8 @@ module leaf_soc_tb;
             $display("leaf_soc_tb: RAM1 preloaded, jumping to it");
             boot.command(RAM_JUMP_CMD);
         end
+        if (dbg_test)
+            dbg_check;
         $display("leaf_soc_tb: program started, running %0d cycles", run_cycles);
         clock.wait_cycles(run_cycles);
         $display("");
