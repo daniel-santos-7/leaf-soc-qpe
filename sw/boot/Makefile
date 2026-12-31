@@ -11,6 +11,8 @@ APP_SRC  = start.S crc.S ../asm/common/uart.S
 
 RISCV_GCC_OPTS = -nostartfiles -nostdlib -Ttext 0x00001000 -march=$(MARCH) -mabi=$(MABI) -O0
 
+.DELETE_ON_ERROR:
+
 .PHONY: all clean
 all: $(APP_EXE).elf $(APP_EXE).bin $(APP_EXE).debug $(APP_EXE)_pkg.vhd
 
