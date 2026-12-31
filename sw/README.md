@@ -71,20 +71,20 @@ include ../common/common.mk
 | `SYSCALLS` | `../common/syscalls.c` (newlib) | — |
 | `LDSCRIPT` | `../common/soc.ld` | `../common/soc.ld` |
 
-`soc.ld` links the program into RAM1 (`0x90000000`); see [memory](../docs/memory.md) for the map and the `.ram0` section. The shared code in each `common/`:
+`soc.ld` links the program into RAM1 (`0x90000000`); see the [memory map](../docs/README.md#memory-map) and [RAMs](../docs/README.md#rams) for the `.ram0` section. The shared code in each `common/`:
 
 | C (`c/common/`) | Assembly (`asm/common/`) | Contents |
 |-----------------|--------------------------|----------|
 | `leaf.c`/`leaf.h` | `uart.S`, `soc.inc` | UART, delays, memory map |
-| `gpio.c`/`gpio.h` | `gpio.inc` | GPIO, see [GPIO](../docs/gpio.md) |
-| `qpe.c`/`qpe.h` | `qpe.inc` | Pulse generator, COP interface, see [QPE](../docs/qpe.md) |
+| `gpio.c`/`gpio.h` | `gpio.inc` | GPIO, see [GPIO](../docs/README.md#gpio) |
+| `qpe.c`/`qpe.h` | `qpe.inc` | Pulse generator, COP interface, see [QPE](../docs/README.md#pulse-generator-qpe) |
 | `qpe_mmio.c`/`qpe_mmio.h` | `qpe_mmio.inc` | Pulse generator, MMIO interface |
 
 Add the files a program needs to `APP_SRC`, e.g. `APP_SRC = main.c ../common/leaf.c ../common/qpe.c $(STARTUP)`.
 
 ## Running
 
-In simulation, from the repository root (see [simulation](../docs/simulation.md)):
+In simulation, from the repository root (see the [README](../README.md)):
 
 ```bash
 make -C sw/c/hello-world

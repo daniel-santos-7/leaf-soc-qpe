@@ -8,6 +8,7 @@ ROLE       ?=
 COLL       ?=
 TRAP       ?=
 BOOT_RAM0  ?=
+UART_LOAD  ?=
 RAM0       ?=
 RAM1       ?=
 RAM1_MACRO ?=
@@ -41,12 +42,16 @@ VLOG_CFG  = $(WORKDIR)/vlog.cfg
 VERSION   = $(shell git describe --tags --always --dirty)
 REL_VLOG  = $(WORKDIR)/release/leaf_soc.v
 REL_PKG   = $(DISTDIR)/leaf-soc-qpe-$(VERSION).tar.gz
+VSIM_DIR  = $(WORKDIR)/vsim
+VSIM_VVP  = $(VSIM_DIR)/leaf_soc_tb.vvp
+VSIM_HEX  = $(VSIM_DIR)/program.hex
 AREA_DIR  = $(WORKDIR)/area
 SYNC_DIR  = $(WORKDIR)/syncheck
 
 RTL_SRC = $(wildcard ips/cpu/rtl/*.vhdl) $(wildcard ips/uart/rtl/*.vhd) $(wildcard ips/qpe/rtl/*.vhd) \
           $(wildcard ips/gpio/rtl/*.vhd) $(wildcard ips/spi/rtl/*.vhdl) $(wildcard rtl/cpu/*.vhd) $(wildcard rtl/soc/*.vhd)
-TBS_SRC = $(wildcard ips/uart/tbs/*.vhd) $(wildcard tbs/*.vhdl)
+TBS_SRC = $(wildcard ips/uart/tbs/*.vhd) $(wildcard tbs/vhdl/*.vhdl)
+VTB_SRC = $(wildcard tbs/verilog/*.v)
 RTL_PLAIN = $(filter-out rtl/soc/sram_dp.vhd,$(RTL_SRC))
 
 ifeq ($(filter boot verilog release area syn-check clean,$(MAKECMDGOALS)),)
@@ -63,9 +68,9 @@ endif
 endif
 endif
 
-.PHONY: run boot verilog release area syn-check clean
+.PHONY: run run-verilog boot verilog release area syn-check clean
 
-$(WORKDIR) $(WAVESDIR) $(DISTDIR) $(AREA_DIR) $(SYNC_DIR):
+$(WORKDIR) $(WAVESDIR) $(DISTDIR) $(AREA_DIR) $(SYNC_DIR) $(VSIM_DIR):
 	@mkdir -p $@
 
 FORCE:
@@ -132,6 +137,19 @@ $(REL_PKG): $(REL_VLOG) scripts/release.sh | $(DISTDIR)
 	@echo "$@"
 
 release: $(REL_PKG)
+
+run-verilog: VLOG_MACRO = true
+
+$(VSIM_VVP): $(VLOG_OUT) $(VTB_SRC) | $(VSIM_DIR)
+	@iverilog -g2005 -o $@ $^
+
+VSIM_LOAD = $(if $(filter 1,$(BOOT_RAM0)),ram0,$(if $(filter 1,$(UART_LOAD)),ram1))
+
+$(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)
+	@cat $(PROGRAM) /dev/zero | head -c 32768 | od -An -v -tx1 -w1 | sh scripts/write_if_changed.sh $@
+
+run-verilog: $(VSIM_VVP) $(VSIM_HEX)
+	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(DBG)),+dbg) $(if $(VSIM_LOAD),+load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)))
 
 AREA_GENERICS = -gQPE_IF_COP=$(COP) -gRAM0_EN=$(RAM0_EN) -gRAM1_EN=$(call on1,$(RAM1)) -gRAM1_MACRO=false
 AREA_YS = "ghdl --workdir=$(RTL_DIR) $(AREA_GENERICS) leaf_soc" \

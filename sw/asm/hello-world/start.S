@@ -9,14 +9,16 @@ inf:
     j inf
 
 uart_print_str:
+    mv t3, ra
+2:
     lbu t0, 0(a0)
     beqz t0, 1f
     mv a1, t0
     call uart_write
     addi a0, a0, 1
-    j uart_print_str
+    j 2b
 1:
-    ret
+    jr t3
 
 uart_write:
     li  t1, UART_BASE_ADDR
