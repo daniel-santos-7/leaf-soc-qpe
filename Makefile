@@ -174,8 +174,8 @@ syn-check: $(SYNC_DIR)/report.txt
 	@cat $<
 
 boot:
-	@$(MAKE) -s -C sw/asm/boot
-	@cmp -s sw/asm/boot/boot_pkg.vhd rtl/soc/boot_pkg.vhd || cp sw/asm/boot/boot_pkg.vhd rtl/soc/boot_pkg.vhd
+	@$(MAKE) -s -C sw/boot
+	@cmp -s sw/boot/boot_pkg.vhd rtl/soc/boot_pkg.vhd || cp sw/boot/boot_pkg.vhd rtl/soc/boot_pkg.vhd
 
 clean:
 	rm -rf $(WORKDIR) $(WAVESDIR) $(DISTDIR)

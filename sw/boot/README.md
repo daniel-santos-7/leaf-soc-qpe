@@ -7,7 +7,7 @@ loads a program over the UART into RAM0 or RAM1 and jumps to it.
 |------|----------|
 | `start.S` | Command loop, load protocol and trap handler |
 | `crc.S` | `crc8_update` |
-| `../common/uart.S` | `uart_set_baud`, `uart_read`, `uart_write` (blocking, by polling `STAT`) |
+| `../asm/common/uart.S` | `uart_set_baud`, `uart_read`, `uart_write` (blocking, by polling `STAT`) |
 | `boot.py` | Turns `boot.bin` into the VHDL package `boot_pkg.vhd` |
 | `Makefile` | Builds `boot.elf`, `boot.bin`, `boot.debug` (disassembly) and `boot_pkg.vhd` |
 
@@ -167,7 +167,7 @@ traps the same way.
 ## Building
 
 ```bash
-make -C sw/asm/boot      # boot.elf, boot.bin, boot.debug and boot_pkg.vhd
+make -C sw/boot      # boot.elf, boot.bin, boot.debug and boot_pkg.vhd
 make boot                # from the repository root: also copies boot_pkg.vhd to rtl/soc/ if it changed
 ```
 

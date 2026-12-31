@@ -1,6 +1,10 @@
 # :computer: Software
 
-Programs for the Leaf SoC, in C (`c/`) and assembly (`asm/`), plus the CoreMark benchmark (`coremark/`) and the serial upload tool (`utils/`).
+Programs for the Leaf SoC, in C (`c/`) and assembly (`asm/`), plus the boot ROM (`boot/`), the CoreMark benchmark (`coremark/`) and the serial upload tool (`utils/`).
+
+## Boot ROM (`boot/`)
+
+The bootloader in the SoC's boot ROM: UART loader and trap handler. It is built into `boot_pkg.vhd` for `rtl/soc/` (`make boot` from the repository root); [its README](boot/README.md) describes the protocol.
 
 ## Programs
 
@@ -8,7 +12,6 @@ Programs for the Leaf SoC, in C (`c/`) and assembly (`asm/`), plus the CoreMark 
 
 | Folder | Description |
 |--------|-------------|
-| [`boot`](asm/boot/) | Boot ROM: UART loader and trap handler; generates `boot_pkg.vhd` for `rtl/soc/` |
 | [`coll-test`](asm/coll-test/) | RAM1 store/fetch collision check (`COLL=1`) |
 | [`gpio-test`](asm/gpio-test/) | GPIO registers |
 | [`hello-world`](asm/hello-world/) | Prints a line over the UART; the default `PROGRAM` |

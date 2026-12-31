@@ -110,7 +110,7 @@ make -C ips/cpu/verif/tests compare                       # CPU differential sui
 make -C ips/qpe run                                       # pulse generator IP testbench
 make -C sw run-quick                                      # build CoreMark + simulate, log to sw/logs/
 make -C sw upload BIN=./c/hello-world/hello-world.bin PORT=/dev/ttyUSB0
-make boot                                                 # rebuild the boot ROM from sw/asm/boot into rtl/soc/boot_pkg.vhd
+make boot                                                 # rebuild the boot ROM from sw/boot into rtl/soc/boot_pkg.vhd
 make verilog                                              # Verilog netlist in dist/leaf_soc.v
 make release                                              # versioned package: netlist, sources, manifest
 make run-verilog PROGRAM=...                              # dist/leaf_soc.v with RAM1 on macros, in Icarus

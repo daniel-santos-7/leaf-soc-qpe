@@ -1,7 +1,7 @@
 ----------------------------------------------------------------------
 -- Leaf project
 -- developed by: Daniel Santos
--- module: boot ROM contents, generated from sw/asm/boot by boot.py
+-- module: boot ROM contents, generated from sw/boot by boot.py
 -- 2026
 ----------------------------------------------------------------------
 
