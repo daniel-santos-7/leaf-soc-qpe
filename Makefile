@@ -43,7 +43,8 @@ VERSION   = $(shell git describe --tags --always --dirty)
 REL_VLOG  = $(WORKDIR)/release/leaf_soc.v
 REL_PKG   = $(DISTDIR)/leaf-soc-qpe-$(VERSION).tar.gz
 VSIM_DIR  = $(WORKDIR)/vsim
-VSIM_VVP  = $(VSIM_DIR)/leaf_soc_tb.vvp
+VSIM_TOP  = $(if $(filter 1,$(DBG)),dbg_tb,$(if $(filter 1,$(TRAP)),trap_tb,leaf_soc_tb))
+VSIM_VVP  = $(VSIM_DIR)/$(VSIM_TOP).vvp
 VSIM_HEX  = $(VSIM_DIR)/program.hex
 AREA_DIR  = $(WORKDIR)/area
 SYNC_DIR  = $(WORKDIR)/syncheck
@@ -60,6 +61,9 @@ $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
 endif
 ifeq ($(RAM1_MACRO)$(BOOT_RAM0),0)
 $(error RAM1_MACRO=0 has no preload, add BOOT_RAM0=1)
+endif
+ifeq ($(DBG)$(TRAP),11)
+$(error DBG and TRAP are separate tests, pick one)
 endif
 ifeq ($(RAM0),0)
 ifneq ($(filter 1,$(BOOT_RAM0) $(DBG) $(ROLE) $(COLL)),)
@@ -141,16 +145,15 @@ release: $(REL_PKG)
 run-verilog: VLOG_MACRO = true
 
 $(VSIM_VVP): $(VLOG_OUT) $(VTB_SRC) | $(VSIM_DIR)
-	@iverilog -g2005 -o $@ $^
+	@iverilog -g2005 -s $(VSIM_TOP) -o $@ $^
 
-VSIM_TEST = $(if $(filter 1,$(DBG)),dbg)$(if $(filter 1,$(TRAP)),trap)
 VSIM_LOAD = $(if $(filter 1,$(BOOT_RAM0)),ram0,$(if $(filter 1,$(UART_LOAD)),ram1))
 
 $(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)
 	@cat $(PROGRAM) /dev/zero | head -c 32768 | od -An -v -tx1 -w1 | sh scripts/write_if_changed.sh $@
 
 run-verilog: $(VSIM_VVP) $(VSIM_HEX) | $(WAVESDIR)
-	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) $(if $(VSIM_TEST),+test=$(VSIM_TEST)) $(if $(VSIM_LOAD),+load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)))
+	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) $(if $(VSIM_LOAD),+load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)))
 
 AREA_GENERICS = -gQPE_IF_COP=$(COP) -gRAM0_EN=$(RAM0_EN) -gRAM1_EN=$(call on1,$(RAM1)) -gRAM1_MACRO=false
 AREA_YS = "ghdl --workdir=$(RTL_DIR) $(AREA_GENERICS) leaf_soc" \
