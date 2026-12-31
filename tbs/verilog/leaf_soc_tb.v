@@ -20,6 +20,9 @@ module leaf_soc_tb;
     localparam [31:0] DBG_ID = 32'h4C454146;
     localparam [31:0] NOP    = 32'h00000003;
     localparam [OUT_BITS-1:0] DAC_EXT = 10'b0100100011;
+    localparam TRAP_CHARS    = 29;
+    localparam [8*TRAP_CHARS:1] TRAP_LINE = "! 00000001 10000000 10000000\n";
+    localparam TRAP_TIMEOUT  = 1000000;
 
     wire clk;
     wire rst_n;
@@ -46,6 +49,9 @@ module leaf_soc_tb;
 
     integer run_cycles;
     reg     dbg_test;
+    reg     trap_test;
+    integer t;
+    integer k;
     reg [31:0] dbg_data;
     reg [31:0] dbg_stat;
     reg [63:0] dbg_early;
@@ -221,14 +227,37 @@ module leaf_soc_tb;
         end
     endtask
 
+    task trap_check;
+        begin
+            for (k = 1; k <= 2; k = k + 1) begin
+                for (t = TRAP_CHARS; t >= 1; t = t - 1)
+                    boot.uart.expect(TRAP_LINE[8*t -: 8], TRAP_TIMEOUT);
+                if (k == 1) begin
+                    boot.uart.send(RAM_JUMP_CMD);
+                    boot.uart.wait_byte(8'h06, TRAP_TIMEOUT);
+                end
+            end
+            $display("");
+            $display("leaf_soc_tb: TRAP ok");
+        end
+    endtask
+
     initial begin
-        dbg_test = $test$plusargs("dbg");
+        dbg_test  = $test$plusargs("dbg");
+        trap_test = $test$plusargs("trap");
         if (!$value$plusargs("cycles=%d", run_cycles))
             run_cycles = 500000;
         if ($value$plusargs("samples=%s", samples_file))
             dac.log(samples_file);
         $display("leaf_soc_tb: start");
-        clock.reset(3);
+        fork
+            clock.reset(3);
+            begin
+                clock.wait_cycles(2);
+                #1;
+                dac.check_reset;
+            end
+        join
         clock.wait_cycles(516);
         dac.check(DAC_EXT);
         if (load == "ram1") begin
@@ -243,6 +272,8 @@ module leaf_soc_tb;
         end
         if (dbg_test)
             dbg_check;
+        if (trap_test)
+            trap_check;
         $display("leaf_soc_tb: program started, running %0d cycles", run_cycles);
         clock.wait_cycles(run_cycles);
         dac.close;

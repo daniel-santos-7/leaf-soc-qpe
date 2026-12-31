@@ -56,6 +56,27 @@ module uart_model #(
         end
     endtask
 
+    task expect(input [7:0] value, input integer timeout);
+        begin
+            fork : expect_fork
+                begin
+                    @(received);
+                    if (data !== value) begin
+                        $display("");
+                        $display("uart_model: ERROR: got 0x%h, expected 0x%h", data, value);
+                        $finish;
+                    end
+                    disable expect_fork;
+                end
+                begin
+                    #(timeout);
+                    $display("uart_model: ERROR: no byte within %0d ns, expected 0x%h", timeout, value);
+                    $finish;
+                end
+            join
+        end
+    endtask
+
     task wait_byte(input [7:0] value, input integer timeout);
         begin
             fork : wait_fork

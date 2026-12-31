@@ -1,7 +1,7 @@
 // ----------------------------------------------------------------------
 // Leaf project
 // developed by: Daniel Santos
-// module: DAC model: captures sig_i/sig_q on dac_clk, checks timing and the rest value, logs the samples
+// module: DAC model: captures sig_i/sig_q on dac_clk, checks reset, timing and the rest value, logs the samples
 // 2026
 // ----------------------------------------------------------------------
 
@@ -75,6 +75,16 @@ module dac_model #(
         last_capture = $time;
         cycle        = cycle + 1;
     end
+
+    task check_reset;
+        begin
+            if (active !== 1'b0 || sig_i !== {BITS{1'b0}} || sig_q !== {BITS{1'b0}}) begin
+                $display("");
+                $display("dac_model: sig_i/sig_q/active = %h/%h/%b, not 0 during reset", sig_i, sig_q, active);
+                $finish;
+            end
+        end
+    endtask
 
     task check(input [BITS-1:0] value);
         begin
