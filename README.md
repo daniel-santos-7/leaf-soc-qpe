@@ -19,16 +19,16 @@ This repository carries the SoC together with a **QPE** (Quantum Pulse Extension
 
 | Document | Contents |
 |----------|----------|
-| [Bus & Interconnect](docs/bus.md) | Crossbar, responses, errors and stalls |
-| [Memory](docs/memory.md) | Memory map, optional RAMs, linking, boot ROM, macro-based RAM |
-| [XIP Controller](docs/xip.md) | Execute-in-place from SPI flash |
-| [GPIO](docs/gpio.md) | Registers, pins and interrupt |
-| [System Controller](docs/syscon.md) | Clock and resets |
-| [SPI Pins](docs/spi-pins.md) | Pins shared by XIP and the debug bridge |
-| [Debug Bridge](docs/debug-bridge.md) | SPI frames, commands, reply and `HALT` |
-| [Pulse Generator](docs/qpe.md) | COP and MMIO interfaces, registers, APIs, DAC port |
-| [Simulation](docs/simulation.md) | Dependencies, Makefile variables and targets |
-| [SoC IOs](docs/leaf_soc_io.md) | Ports of `leaf_soc` |
+| [Bus & Interconnect](docs/README.md#bus--interconnect) | Crossbar, responses, errors and stalls |
+| [Memory](docs/README.md#memory) | Memory map, optional RAMs, linking, boot ROM, macro-based RAM |
+| [XIP Controller](docs/README.md#xip-controller) | Execute-in-place from SPI flash |
+| [GPIO](docs/README.md#gpio) | Registers, pins and interrupt |
+| [System Controller](docs/README.md#system-controller) | Clock and resets |
+| [SPI Pins](docs/README.md#spi-pins) | Pins shared by XIP and the debug bridge |
+| [Debug Bridge](docs/README.md#debug-bridge) | SPI frames, commands, reply and `HALT` |
+| [Pulse Generator](docs/README.md#pulse-generator-qpe) | COP and MMIO interfaces, registers, APIs, DAC port |
+| [Simulation](docs/README.md#simulation) | Dependencies, Makefile variables and targets |
+| [SoC IOs](docs/README.md#leaf_soc-ios) | Ports of `leaf_soc` |
 
 ## :file_folder: Project Structure
 
@@ -37,7 +37,7 @@ This repository carries the SoC together with a **QPE** (Quantum Pulse Extension
 - [`rtl/soc/`](rtl/soc/): the rest of the SoC RTL.
 - [`tbs/`](tbs/): the SoC testbenches and simulation models, in [`vhdl/`](tbs/vhdl/) (GHDL) and [`verilog/`](tbs/verilog/) (Icarus, on the converted netlist).
 - [`sw/`](sw/): bootloader, libraries and C/assembly examples.
-- [`docs/`](docs/): documentation.
+- [`docs/`](docs/README.md): documentation.
 
 ## :rocket: Quick Start
 
