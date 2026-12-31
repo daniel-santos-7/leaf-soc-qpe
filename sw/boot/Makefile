@@ -25,8 +25,8 @@ $(APP_EXE).bin: $(APP_EXE).elf
 $(APP_EXE).debug: $(APP_EXE).elf
 	$(RISCV_OBJDUMP) $^ --source > $@
 
-$(APP_EXE)_pkg.vhd: boot.py $(APP_EXE).bin
-	python3 boot.py $(APP_EXE).bin 512 > $@
+$(APP_EXE)_pkg.vhd: ../utils/boot.py $(APP_EXE).bin
+	python3 ../utils/boot.py $(APP_EXE).bin 512 > $@
 
 .PHONY: clean
 clean:

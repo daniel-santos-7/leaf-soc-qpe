@@ -8,7 +8,7 @@ Software for the Leaf SoC:
 | [`asm/`](asm/README.md) | Assembly programs, with shared code in `asm/common/` |
 | [`c/`](c/README.md) | C programs, with startup code and drivers in `c/common/` |
 | [`coremark/`](coremark/) | CoreMark benchmark port |
-| [`utils/`](utils/) | `load_bin.py`, the host side of the UART upload |
+| [`utils/`](utils/) | Host scripts: `load_bin.py`, the host side of the UART upload, and `boot.py`, which turns the boot ROM image into VHDL |
 
 ## Boot ROM (`boot/`)
 
