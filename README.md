@@ -6,7 +6,7 @@ This repository carries the SoC together with a **QPE** (Quantum Pulse Extension
 
 ## :star: Features
 
-- **Leaf Processor:** 32-bit RISC-V core (RV32I) with a 2-stage pipeline.
+- **Leaf Processor:** 32-bit RISC-V core (RV32I) with a 3-stage pipeline.
 - **Wishbone B4 Bus:** Crossbar interconnect; instruction fetch and data accesses run in parallel.
 - **Memory System:** Boot ROM and two dual-port RAMs: RAM0 (1 KB) and RAM1 (32 KB).
 - **Standard Peripherals:** UART and an 8-pin GPIO with edge interrupts.
@@ -19,16 +19,17 @@ This repository carries the SoC together with a **QPE** (Quantum Pulse Extension
 
 | Document | Contents |
 |----------|----------|
-| [Bus & Interconnect](docs/README.md#bus--interconnect) | Crossbar, responses, errors and stalls |
-| [Memory](docs/README.md#memory) | Memory map, optional RAMs, linking, boot ROM, macro-based RAM |
-| [XIP Controller](docs/README.md#xip-controller) | Execute-in-place from SPI flash |
-| [GPIO](docs/README.md#gpio) | Registers, pins and interrupt |
+| [Overview](docs/README.md#overview) | Blocks and generics of `leaf_soc` |
+| [Pins](docs/README.md#pins) | Ports of `leaf_soc` and pads |
 | [System Controller](docs/README.md#system-controller) | Clock and resets |
-| [SPI Pins](docs/README.md#spi-pins) | Pins shared by XIP and the debug bridge |
-| [Debug Bridge](docs/README.md#debug-bridge) | SPI frames, commands, reply and `HALT` |
+| [Memory](docs/README.md#memory) | Memory map, optional RAMs, linking, boot ROM, macro-based RAM |
+| [Bus & Interconnect](docs/README.md#bus--interconnect) | Crossbar, responses, errors and stalls |
+| [GPIO](docs/README.md#gpio) | Registers, pins and interrupt |
 | [Pulse Generator](docs/README.md#pulse-generator-qpe) | COP and MMIO interfaces, registers, APIs, DAC port |
+| [SPI Pins](docs/README.md#spi-pins) | Pins shared by XIP and the debug bridge |
+| [XIP Controller](docs/README.md#xip-controller) | Execute-in-place from SPI flash |
+| [Debug Bridge](docs/README.md#debug-bridge) | SPI frames, commands, reply and `HALT` |
 | [Simulation](docs/README.md#simulation) | Dependencies, Makefile variables and targets |
-| [SoC IOs](docs/README.md#leaf_soc-ios) | Ports of `leaf_soc` |
 
 ## :file_folder: Project Structure
 
