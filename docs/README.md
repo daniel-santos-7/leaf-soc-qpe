@@ -6,15 +6,17 @@ Leaf SoC is a 32-bit RISC-V (RV32I) system-on-chip with a **QPE** (quantum pulse
 
 - [Overview](#overview)
 - [Pins](#pins)
-- [System Controller](#system-controller)
-- [Memory](#memory)
+- [CPU](#cpu)
 - [Bus & Interconnect](#bus--interconnect)
+- [Boot ROM](#boot-rom)
+- [RAMs](#rams)
+- [UART](#uart)
 - [GPIO](#gpio)
 - [Pulse Generator (QPE)](#pulse-generator-qpe)
-- [SPI Pins](#spi-pins)
 - [XIP Controller](#xip-controller)
 - [Debug Bridge](#debug-bridge)
-- [Simulation](#simulation)
+- [SPI Pins](#spi-pins)
+- [System Controller](#system-controller)
 
 ## Overview
 
@@ -22,11 +24,11 @@ The top entity is `leaf_soc` ([`rtl/soc/leaf_soc.vhd`](../rtl/soc/leaf_soc.vhd))
 
 | Block | Function |
 |-------|----------|
-| CPU | Leaf RV32I core, 3-stage pipeline (IF, ID, EX), with separate instruction and data Wishbone B4 masters |
-| Bus | Partial crossbar: fetches and loads/stores run in parallel ([Bus & Interconnect](#bus--interconnect)) |
-| Boot ROM | 512 B; loads a program over the UART and jumps to it ([Memory](#memory)) |
-| RAM0, RAM1 | Dual-port RAMs: 1 KB scratch and 32 KB program memory ([Memory](#memory)) |
-| UART | Serial port, used by the boot ROM and by programs |
+| CPU | Leaf RV32I core, 3-stage pipeline (IF, ID, EX), with separate instruction and data Wishbone B4 masters ([CPU](#cpu)) |
+| Bus | Partial crossbar: fetches and loads/stores run in parallel; holds the memory map ([Bus & Interconnect](#bus--interconnect)) |
+| Boot ROM | 512 B; loads a program over the UART and jumps to it ([Boot ROM](#boot-rom)) |
+| RAM0, RAM1 | Dual-port RAMs: 1 KB scratch and 32 KB program memory ([RAMs](#rams)) |
+| UART | Serial port, used by the boot ROM and by programs ([UART](#uart)) |
 | GPIO | 8 pins with edge interrupts ([GPIO](#gpio)) |
 | QPE | DDS pulse generator driving the DAC pins, as a CPU coprocessor or a memory-mapped peripheral ([Pulse Generator](#pulse-generator-qpe)) |
 | XIP | Executes code from an external SPI NOR flash ([XIP Controller](#xip-controller)) |
@@ -82,69 +84,13 @@ Ports of the `leaf_soc` entity (`rtl/soc/leaf_soc.vhd`), with `OUT_RES_BITS = 10
 
 There is no tri-state inside the SoC: the SPI and GPIO pins come out split into `_i`/`_o`/`_oe`, and the pads or the board resolve them. The role of the SPI pins is described in [SPI Pins](#spi-pins).
 
-## System Controller
+## CPU
 
-`wb_syscon` passes the clock through and generates two resets from the active-low `rst_n` pin:
+The CPU is the [Leaf](https://github.com/daniel-santos-7/leaf) core (submodule `ips/cpu`): RV32I with a three-stage pipeline (IF, ID, EX) and two Wishbone B4 masters, one for instruction fetch and one for data. It has the machine-mode CSRs, the read-only counters (`cycle`, `time`, `instret`) and traps for illegal instructions, access faults and misaligned addresses. `FENCE.I` is a no-op.
 
-- **`sys_rst_o`**, the system reset: `rst_n` through a three-flip-flop synchroniser. It asserts asynchronously, with or without a clock, and releases on the third rising edge of `clk` after `rst_n` rises.
-- **`cpu_rst_o`**, the CPU reset: the same, and also held while the debug bridge's `HALT` is set. It comes from a flip-flop, so the CPU enters and leaves a halt one cycle after `HALT` changes.
+With `QPE_IF_COP => true` the CPU is `leaf_qpe` ([`rtl/cpu/`](../rtl/cpu/)): the same core with the pulse generator's parameters in the custom CSR window `0x7C0`–`0x7FF` ([Pulse Generator](#pulse-generator-qpe)). Otherwise it is the plain core.
 
-Every other register resets synchronously, so the clock must run while reset is held. Any pulse on `rst_n` resets the chip, so the pin must be filtered in the pad or on the board.
-
-## Memory
-
-### Memory Map
-
-| Peripheral | Base Address | Size | Description |
-|------------|--------------|------|-------------|
-| **ROM**    | `0x00001000` | 512 B | Bootloader |
-| **UART**   | `0x10000000` | 16 B | Serial communication (IO0) |
-| **IO1**    | `0x10001000` | 32 B | Pulse generator registers (MMIO mode only) |
-| **GPIO**   | `0x10002000` | 64 B | General-purpose I/O, 8 pins (IO2) |
-| **XIP**    | `0x20000000` | 16 MB | External SPI flash, execute-in-place |
-| **RAM0**   | `0x80000000` | 1 KB | Scratch memory, flip-flops |
-| **RAM1**   | `0x90000000` | 32 KB | Program memory, SRAM macros |
-
-[`rtl/soc/leaf_soc_pkg.vhd`](../rtl/soc/leaf_soc_pkg.vhd) is the source of truth for bases and widths.
-
-### RAMs
-
-Both RAMs are optional, through the `leaf_soc` generics `RAM0_EN` (default `true`) and `RAM1_EN` (default `false`). An absent RAM answers every access with `ERR`. The programs in `sw/` are linked into RAM1, so an integration that runs them sets `RAM1_EN => true`; the testbench does.
-
-`sw/*/common/soc.ld` links programs into RAM1. RAM0 is a `NOLOAD` section, `.ram0`: it is never preloaded nor cleared by `crt0`. Put data there with `__attribute__((section(".ram0")))`; code must be copied in at run time.
-
-### Boot ROM
-
-`sw/asm/boot/start.S`, converted into `rtl/soc/boot_pkg.vhd` by `boot.py` (`make boot` rebuilds it and updates the copy in `rtl/soc/`). It takes one command byte at a time on the UART and answers `NAK` to anything else:
-
-| Command | Code | Action |
-|---------|------|--------|
-| `RAM1_LOAD_CMD` | `0x4C` (`L`) | receive a program into RAM1 |
-| `RAM1_JUMP_CMD` | `0x4A` (`J`) | jump to `0x90000000` |
-| `RAM0_LOAD_CMD` | `0x6C` (`l`) | receive a program into RAM0 |
-| `RAM0_JUMP_CMD` | `0x6A` (`j`) | jump to `0x80000000` |
-
-A load answers `ACK`, then takes the 32-bit size with its CRC-8 and the image in 1 KB blocks, each followed by its CRC-8 and answered with `ACK` or `NAK` (resend). A program for RAM0 must be linked at `0x80000000` and fit, with its stack, in 1 KB.
-
-The boot ROM points `mtvec` at its own handler before anything else. On a trap it prints `!`, `mcause`, `mepc` and `mtval` in hex and goes back to waiting for a command, so the host can see what happened without a reset. A jump to the UART prints:
-
-```
-! 00000001 10000000 10000000
-```
-
-A program that wants its own handler writes `mtvec`.
-
-### Macro-based RAM
-
-Both RAMs are `wb_ram_dp`, whose generic `MACRO` picks the implementation: `false` instantiates `wb_ram_dp_ff`, which infers the array (flip-flops); `true` builds RAM1's 32 KB from eight 2048 × 16 dual-port SRAM macros (`sram_dp`, four banks by two halves) driven by `wb_ram_dp_ctrl`. RAM0 always uses flip-flops: at 1 KB it is smaller than one macro. For RAM1 the `leaf_soc` generic `RAM1_MACRO` chooses: `false` (default) infers it, `true` uses the macros. The testbench sets `RAM1_MACRO => true`.
-
-The macros are reached through `sram_dp` (`rtl/soc/sram_dp.vhd`), a technology-neutral synchronous SRAM interface. `tbs/vhdl/sram_dp_sim.vhdl` models it in VHDL and `tbs/verilog/sram_dp.v` in Verilog for simulation and preloads each macro with its part of the program. Synthesised from this repository alone, `sram_dp` is a black box. The integrator supplies the module that maps it onto the target memory.
-
-The VHDL testbench always simulates the macros with `sram_dp(sim)`. For synthesis with macros, set `RAM1_EN` and `RAM1_MACRO` to `true` and supply `sram_dp`; the netlist in the release package is built that way ([Simulation](#simulation)).
-
-A store on port A and a fetch on port B of the same word in the same cycle would leave the fetch undefined in a macro. With macros, `wb_ram_dp` delays the store by one cycle instead (port A stalls), so the fetch sees the old word. Code written at run time must be jumped to before it runs; `FENCE.I` is a no-op on this core ([leaf#8](https://github.com/daniel-santos-7/leaf/issues/8)).
-
-`sw/c/ram-test` checks RAM1 end to end and prints `checksum 52E41464`, `errors 00000000` (about 6M cycles).
+The external interrupt (`mip.MEIP`) comes from the GPIO, the only interrupt source in the SoC; the software and timer interrupts are tied to 0.
 
 ## Bus & Interconnect
 
@@ -168,6 +114,72 @@ The two slave sets are disjoint, so the CPU channels run in parallel with no arb
 
 Every slave accepts a request on every cycle, with no gating on its pending `ACK`. Routing a slave to another master means connecting its port group on that master's `wb_channel`, plus an arbiter once two masters can reach it.
 
+### Memory Map
+
+| Peripheral | Base Address | Size | Description |
+|------------|--------------|------|-------------|
+| **ROM**    | `0x00001000` | 512 B | Bootloader |
+| **UART**   | `0x10000000` | 16 B | Serial communication (IO0) |
+| **IO1**    | `0x10001000` | 32 B | Pulse generator registers (MMIO mode only) |
+| **GPIO**   | `0x10002000` | 64 B | General-purpose I/O, 8 pins (IO2) |
+| **XIP**    | `0x20000000` | 16 MB | External SPI flash, execute-in-place |
+| **RAM0**   | `0x80000000` | 1 KB | Scratch memory, flip-flops |
+| **RAM1**   | `0x90000000` | 32 KB | Program memory, SRAM macros |
+
+[`rtl/soc/leaf_soc_pkg.vhd`](../rtl/soc/leaf_soc_pkg.vhd) is the source of truth for bases and widths.
+
+## Boot ROM
+
+The boot ROM runs `sw/asm/boot/start.S`. It takes one command byte at a time on the UART and answers `NAK` to anything else:
+
+| Command | Code | Action |
+|---------|------|--------|
+| `RAM1_LOAD_CMD` | `0x4C` (`L`) | receive a program into RAM1 |
+| `RAM1_JUMP_CMD` | `0x4A` (`J`) | jump to `0x90000000` |
+| `RAM0_LOAD_CMD` | `0x6C` (`l`) | receive a program into RAM0 |
+| `RAM0_JUMP_CMD` | `0x6A` (`j`) | jump to `0x80000000` |
+
+A load answers `ACK`, then takes the 32-bit size with its CRC-8 and the image in 1 KB blocks, each followed by its CRC-8 and answered with `ACK` or `NAK` (resend). A program for RAM0 must be linked at `0x80000000` and fit, with its stack, in 1 KB.
+
+The boot ROM points `mtvec` at its own handler before anything else. On a trap it prints `!`, `mcause`, `mepc` and `mtval` in hex and goes back to waiting for a command, so the host can see what happened without a reset. A jump to the UART prints:
+
+```
+! 00000001 10000000 10000000
+```
+
+A program that wants its own handler writes `mtvec`.
+
+## RAMs
+
+Both RAMs are optional, through the `leaf_soc` generics `RAM0_EN` (default `true`) and `RAM1_EN` (default `false`). An absent RAM answers every access with `ERR`. The programs in `sw/` are linked into RAM1, so an integration that runs them sets `RAM1_EN => true`.
+
+`sw/*/common/soc.ld` links programs into RAM1. RAM0 is a `NOLOAD` section, `.ram0`: it is never preloaded nor cleared by `crt0`. Put data there with `__attribute__((section(".ram0")))`; code must be copied in at run time.
+
+### Macro-based RAM
+
+Both RAMs are `wb_ram_dp`, whose generic `MACRO` picks the implementation: `false` instantiates `wb_ram_dp_ff`, which infers the array (flip-flops); `true` builds RAM1's 32 KB from eight 2048 × 16 dual-port SRAM macros (`sram_dp`, four banks by two halves) driven by `wb_ram_dp_ctrl`. RAM0 always uses flip-flops: at 1 KB it is smaller than one macro. For RAM1 the `leaf_soc` generic `RAM1_MACRO` chooses: `false` (default) infers it, `true` uses the macros.
+
+The macros are reached through `sram_dp` (`rtl/soc/sram_dp.vhd`), a technology-neutral synchronous SRAM interface. Synthesised from this repository alone, `sram_dp` is a black box. The integrator supplies the module that maps it onto the target memory.
+
+For synthesis with macros, set `RAM1_EN` and `RAM1_MACRO` to `true` and supply `sram_dp`.
+
+A store on port A and a fetch on port B of the same word in the same cycle would leave the fetch undefined in a macro. With macros, `wb_ram_dp` delays the store by one cycle instead (port A stalls), so the fetch sees the old word. Code written at run time must be jumped to before it runs; `FENCE.I` is a no-op on this core ([leaf#8](https://github.com/daniel-santos-7/leaf/issues/8)).
+
+## UART
+
+The UART is the [`wb-uart`](https://github.com/daniel-santos-7/wb-uart) IP (submodule `ips/uart`) on IO0, reached by the data master only, with 8-bit words and 8-entry TX and RX FIFOs.
+
+| Offset | Register | Access | Description |
+|--------|----------|--------|-------------|
+| `0x0` | STAT | RO | Status flags: `TX_READY` (bit 5), `RX_READY` (4), `TX_VALID` (3), `RX_VALID` (2), `TX_BUSY` (1), `RX_BUSY` (0) |
+| `0x4` | CTRL | RO | Reserved, reads `0x3` |
+| `0x8` | BRDV | RW | Baud rate divider: `BRDV = clock frequency / baud rate`; 0 turns the UART off |
+| `0xC` | TXRX | RW | Write: byte to send. Read: byte received |
+
+BRDV resets to 0. The boot ROM sets it to 868 (115200 baud at 100 MHz), and programs started by the boot ROM keep that value. Write when `TX_READY` is 1 and read when `RX_VALID` is 1. The [`wb-uart` README](../ips/uart/README.md) has the full register description.
+
+Software: `uart_init`, `uart_putchar`, `uart_getchar`, `uart_puts` and the other `uart_*` calls in `sw/c/common/leaf.c`/`leaf.h`.
+
 ## GPIO
 
 The GPIO is the [`wb-gpio`](https://github.com/daniel-santos-7/wb-gpio) IP (submodule `ips/gpio`), 8 pins (`GPIO_WIDTH` in `leaf_soc_pkg`) on IO2, reached by the data master only.
@@ -186,11 +198,11 @@ The GPIO is the [`wb-gpio`](https://github.com/daniel-santos-7/wb-gpio) IP (subm
 
 The pins leave `leaf_soc` as `gpio_i`, `gpio_o` and `gpio_oe` (1 = drive); the tri-state buffer belongs to the pads or the board. `irq_o` drives the CPU's external interrupt (`mip.MEIP`), the only interrupt source in the SoC. It stays high while any `IRQ_STATUS` bit is set, so a handler must clear the status before returning, and software must install its own `mtvec` handler to take it.
 
-Software: `sw/c/common/gpio.c`/`gpio.h` in C (added through `APP_SRC`) and `sw/asm/common/gpio.inc` in assembly, with one call per register and pin masks as arguments. The assembly macros use `t6` for the base. `sw/c/gpio-test` shows the full flow, interrupt included.
+Software: `sw/c/common/gpio.c`/`gpio.h` in C and `sw/asm/common/gpio.inc` in assembly, with one call per register and pin masks as arguments. The assembly macros use `t6` for the base.
 
 ## Pulse Generator (QPE)
 
-The waveform generator ([`ips/qpe`](../ips/qpe/)) is reached through one of two interfaces, chosen by the `leaf_soc` generic `QPE_IF_COP` (Makefile `QPE_IF`):
+The waveform generator ([`ips/qpe`](../ips/qpe/)) is reached through one of two interfaces, chosen by the `leaf_soc` generic `QPE_IF_COP`:
 
 - **`COP` (default):** `leaf_qpe` replaces the plain core and exposes the parameters in the CPU's custom CSR window `0x7C0`–`0x7FF`, so a trigger costs no bus transaction. IO1 answers every access with `ERR`.
 - **`MMIO`:** the plain core plus `wb_sig_gen` on IO1 as an ordinary Wishbone peripheral.
@@ -207,7 +219,7 @@ Seven parameters, in the same order in both modes — CSR `0x7C0 + n` in COP, wo
 | 5 | DELAY | Inter-pulse delay in clock cycles (24-bit) |
 | 6 | TRIG  | Write bit 0 to fire; read for ready/valid status |
 
-Software has one API per interface: `sw/c/common/qpe.c`/`qpe.h` and `sw/asm/common/qpe.inc` for COP, `qpe_mmio.c`/`qpe_mmio.h` and `qpe_mmio.inc` for MMIO. A program names the one it needs in its Makefile. `rabi`, `ramsey`, `t1` and `qpe-demo` use `qpe`; `qpe-demo-mmio` and `qpe-pulse-test-mmio` are the MMIO versions and emit the same samples.
+Software has one API per interface: `sw/c/common/qpe.c`/`qpe.h` and `sw/asm/common/qpe.inc` for COP, `qpe_mmio.c`/`qpe_mmio.h` and `qpe_mmio.inc` for MMIO.
 
 A program only works on a SoC built for the same interface: an MMIO program on a COP SoC traps on IO1, and a COP program on an MMIO SoC emits nothing. `qpe_init()` and `qpe_mmio_init()` detect the mismatch and print a message instead; the pulse programs call them first.
 
@@ -240,19 +252,6 @@ set_output_delay -clock dac_clk -max <DAC tSU> [get_ports {sig_i[*] sig_q[*]}]
 set_output_delay -clock dac_clk -min -<DAC tH>  [get_ports {sig_i[*] sig_q[*]}]
 ```
 
-## SPI Pins
-
-XIP and the debug bridge share one set of four SPI pins: the SoC is the master for XIP and a slave for debug. Both roles use one `spi_port` from the [`ips/spi`](../ips/spi/) IP, and `spi_mux` connects it to `wb_xip_ctrl` or `wb_dbg_ctrl` according to the role in effect. The `EN` bit of the XIP configuration register picks the role:
-
-| `EN` | Role | SCK, `CS#`, MOSI | MISO |
-|------|------|------------------|------|
-| 1 | master (XIP) | driven by the SoC | input from the flash |
-| 0 | slave (debug) | inputs from the debug host | driven by the SoC while `CS#` is low |
-
-`EN` resets to 0, so after a reset the port belongs to the debug bridge and a host can always reach the SoC. The role changes only between frames. Each pin leaves `leaf_soc` as `_i`, `_o` and `_oe`; there is no tri-state inside the SoC.
-
-`CS#` is shared too, so the board must pass it to the flash only while `cs_n_oe` is 1, and hold the flash deselected otherwise; if not, the flash decodes debug frames and fights the SoC on MISO. The testbench does the same, with a pull-down on MISO.
-
 ## XIP Controller
 
 `wb_xip_ctrl` turns each instruction fetch in `0x20000000`–`0x20FFFFFF` into one SPI Read (`03h`): command, 24-bit address and 32 data bits in a single 64-bit frame, SPI mode 0, MSB first. The flash sends the lowest address first, so the word is byte-swapped for the little-endian CPU. Frames go out through the master role of the shared SPI port (see [SPI Pins](#spi-pins)), and the instruction master is stalled for the whole read.
@@ -279,8 +278,6 @@ The other bits read 0. Each field has a byte of its own, so a byte store changes
 | tSHSL (minimum `CS#` high) | about 10–50 ns, up to 100 ns on older parts | 100 ns |
 
 A word takes `128 × (SCK_DIV + 1) + 4` cycles from request to `ACK` (260 with the defaults), so code in XIP runs about two orders of magnitude slower than from RAM. Once the flash and the board are known, software can speed it up through `SCK_DIV` and `CS_HIGH`.
-
-In simulation the flash model holds a copy of the program binary (512 KB, addresses wrap), so position-independent code at `0x90000000 + n` can also be called at `0x20000000 + n`. `sw/c/xip-test` does that and prints `XIP ram=0efff9dc xip=0efff9dc ok` in about 1M cycles.
 
 ## Debug Bridge
 
@@ -316,95 +313,24 @@ A host that keeps `CS#` high for one SCK period between frames gets READ data in
 
 **HALT** holds the CPU in reset, and in COP mode the pulse generator with it; the peripherals, the RAMs and the bus keep running. It is cleared when the port leaves the slave role, so setting `EN` (from software or by a debug WRITE) always releases the CPU. To load a program: `HALT = 1`, WRITE the image into RAM1, `HALT = 0`; the boot ROM then waits for `RAM1_JUMP_CMD` on the UART.
 
-## Simulation
+## SPI Pins
 
-The whole design analyses as **VHDL-93** with GHDL.
+XIP and the debug bridge share one set of four SPI pins: the SoC is the master for XIP and a slave for debug. Both roles use one `spi_port` from the [`ips/spi`](../ips/spi/) IP, and `spi_mux` connects it to `wb_xip_ctrl` or `wb_dbg_ctrl` according to the role in effect. The `EN` bit of the XIP configuration register picks the role:
 
-### Dependencies
+| `EN` | Role | SCK, `CS#`, MOSI | MISO |
+|------|------|------------------|------|
+| 1 | master (XIP) | driven by the SoC | input from the flash |
+| 0 | slave (debug) | inputs from the debug host | driven by the SoC while `CS#` is low |
 
-To build and simulate the project, ensure the following tools are installed:
+`EN` resets to 0, so after a reset the port belongs to the debug bridge and a host can always reach the SoC. The role changes only between frames. Each pin leaves `leaf_soc` as `_i`, `_o` and `_oe`; there is no tri-state inside the SoC.
 
-- **GHDL:** VHDL simulator for logic verification.
-- **RISC-V Toolchain:** `riscv32-unknown-elf-gcc` (must support `-march=rv32i -mabi=ilp32`).
-- **GNU Make:** Used to orchestrate the build and simulation process.
-- **Spike:** (Optional) Required only by the CPU differential test suite in `ips/cpu/verif/tests`.
-- **GTKWave:** (Optional) Recommended for viewing `.ghw` waveform files.
-- **Icarus Verilog:** (Optional) Required only by `make run-verilog`.
+`CS#` is shared too, so the board must pass it to the flash only while `cs_n_oe` is 1, and hold the flash deselected otherwise; if not, the flash decodes debug frames and fights the SoC on MISO.
 
-### Running a Simulation
+## System Controller
 
-1. **Initialize Submodules:**
-   ```bash
-   git submodule update --init --recursive
-   ```
+`wb_syscon` passes the clock through and generates two resets from the active-low `rst_n` pin:
 
-2. **Build the Software:**
-   ```bash
-   make -C sw/c/hello-world
-   ```
+- **`sys_rst_o`**, the system reset: `rst_n` through a three-flip-flop synchroniser. It asserts asynchronously, with or without a clock, and releases on the third rising edge of `clk` after `rst_n` rises.
+- **`cpu_rst_o`**, the CPU reset: the same, and also held while the debug bridge's `HALT` is set. It comes from a flip-flop, so the CPU enters and leaves a halt one cycle after `HALT` changes.
 
-3. **Execute Simulation:**
-   ```bash
-   make run PROGRAM=sw/c/hello-world/hello-world.bin
-   ```
-
-   The program's UART TX is decoded to stdout, so `printf`/`uart_puts` is the primary debugging channel.
-
-4. **View Waveforms:**
-   ```bash
-   make run PROGRAM=sw/c/hello-world/hello-world.bin WAVEFORM=ghw
-   gtkwave waves/hello-world.ghw
-   ```
-
-### Makefile Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `PROGRAM` | `sw/asm/hello-world/hello-world.bin` | `.bin` to run; also names the waveform and CSV outputs |
-| `RUN_CYCLES` | `500000` | Simulated cycles after load; CoreMark needs tens of millions |
-| `QPE_IF` | `COP` | `COP` or `MMIO` — see [Pulse Generator](#pulse-generator-qpe) |
-| `WAVEFORM` | *(none)* | `ghw` or `fst`; written to `waves/<program>.<ext>` |
-| `SAMPLES` | *(none)* | `1` dumps every active I/Q sample to `waves/<program>.csv` as `cycle,sig_i,sig_q` |
-| `DBG` | *(none)* | `1` runs the debug bridge check (with `sw/c/hello-world`, ends with `DBG ok`) |
-| `ROLE` | *(none)* | `1` runs the debug → XIP → debug role change check with `sw/c/role-test` (ends with `ROLE ok`) |
-| `COLL` | *(none)* | `1` runs the RAM1 store/fetch collision check with `sw/asm/coll-test` |
-| `TRAP` | *(none)* | `1` runs the boot ROM trap handler check with `sw/asm/trap-test` (ends with `TRAP ok`) |
-| `BOOT_RAM0` | *(none)* | `1` uploads `PROGRAM` over the UART into RAM0 and starts it there, instead of preloading RAM1 (slow) |
-| `UART_LOAD` | *(none)* | `1` makes `run-verilog` upload `PROGRAM` over the UART into RAM1 and start it, instead of preloading it (slow) |
-| `RAM0` | *(none)* | `0` builds the SoC without RAM0; refused with `BOOT_RAM0`, `DBG`, `ROLE` or `COLL` |
-| `RAM1` | *(none)* | `0` builds the SoC without RAM1; needs `BOOT_RAM0=1` |
-| `RAM1_MACRO` | *(none)* | `0` builds RAM1 from flip-flops instead of macros; it is not preloaded, so it needs `BOOT_RAM0=1` |
-
-`make clean` drops `work/` and `waves/`. Adding a source is picked up automatically, but renaming or deleting one needs a `make clean`.
-
-### Other Targets
-
-```bash
-make -C ips/cpu/verif/tests compare                       # CPU differential suite (needs Spike)
-make -C ips/qpe run                                       # pulse generator IP testbench
-make -C sw run-quick                                      # build CoreMark + simulate, log to sw/logs/
-make -C sw upload BIN=./c/hello-world/hello-world.bin PORT=/dev/ttyUSB0
-make boot                                                 # rebuild the boot ROM from sw/asm/boot into rtl/soc/boot_pkg.vhd
-make verilog                                              # Verilog netlist in dist/leaf_soc.v
-make release                                              # versioned package: netlist, sources, manifest
-make run-verilog PROGRAM=...                              # dist/leaf_soc.v with RAM1 on macros, in Icarus
-make area                                                 # per-module area estimate (needs Yosys with the GHDL plugin)
-make syn-check                                            # Yosys structural check of leaf_soc in both QPE_IF modes
-```
-
-`make verilog` converts the synthesisable sources with `ghdl --synth --out=verilog` into one hierarchical Verilog file with the top module `leaf_soc`. Generics are fixed at conversion: `QPE_IF` picks the interface (default `COP`), RAM1 is included unless `RAM1=0`, as flip-flops unless `RAM1_MACRO=1`, which leaves each macro as an `sram_dp` black box.
-
-`make release` builds `dist/leaf-soc-qpe-<version>.tar.gz`, named by `git describe` (a tag such as `v0.1.0` on `main`). The package holds files only, no directories: `leaf_soc.v` converted with `QPE_IF_COP`, `RAM1_EN` and `RAM1_MACRO` set to `true`, the synthesisable VHDL with `files.f` in analysis order, `MANIFEST` (version, commit, generics) and `SHA256SUMS`. Each tagged version is published as an asset of its GitHub release. Other generics are synthesised from the package sources:
-
-```bash
-mkdir soc && tar -xzf leaf-soc-qpe-v0.1.0.tar.gz -C soc && cd soc
-ghdl -a $(cat files.f) && ghdl --synth --out=verilog -gQPE_IF_COP=false -gRAM1_EN=true -gRAM1_MACRO=true leaf_soc > leaf_soc_mmio.v
-```
-
-The package holds no technology file. With `RAM1_MACRO=true`, each of the eight RAM1 macros is an `sram_dp` black box (`rtl/soc/sram_dp.vhd` has its ports); the integrator supplies `sram_dp` for the target memory in the back-end flow.
-
-`make run-verilog` converts the SoC with RAM1 on macros and simulates `dist/leaf_soc.v` in Icarus Verilog with `tbs/verilog/`: `leaf_soc_tb.v`, `sram_dp.v`, a behavioural model of the macro, `uart_model.v`, which sends bytes to the SoC and prints what it receives, `boot_host.v`, the host side of the boot ROM protocol, `dbg_host.v`, the host side of the debug bridge, `spi_flash_model.v`, a flash that answers the Read command (`03h`) and holds a copy of `PROGRAM`, and `clock_reset.v`, the clock and reset. The testbench loads `PROGRAM` into the eight macros, sends `RAM1_JUMP_CMD` and prints the UART; with `UART_LOAD=1` or `BOOT_RAM0=1` it uploads `PROGRAM` through the boot ROM into RAM1 or RAM0 instead, and with `DBG=1` it runs the debug bridge check before the program's cycles. It takes `PROGRAM`, `RUN_CYCLES`, `QPE_IF`, `UART_LOAD`, `BOOT_RAM0` and `DBG`.
-
-`make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3); RAM1 is left out unless `RAM1=1`, and is then flip-flops.
-
-`make syn-check` synthesises `leaf_soc` with RAM1 on macros (`sram_dp` black boxes) in both `QPE_IF` modes and fails on a latch, a combinational loop or a multiply driven or undriven signal (`check -assert`). It prints, per mode, `0 problems`, `8 sram_dp` and the memory bits left in flip-flops.
+Every other register resets synchronously, so the clock must run while reset is held. Any pulse on `rst_n` resets the chip, so the pin must be filtered in the pad or on the board.
