@@ -51,7 +51,7 @@ SYNC_DIR  = $(WORKDIR)/syncheck
 RTL_SRC = $(wildcard ips/cpu/rtl/*.vhdl) $(wildcard ips/uart/rtl/*.vhd) $(wildcard ips/qpe/rtl/*.vhd) \
           $(wildcard ips/gpio/rtl/*.vhd) $(wildcard ips/spi/rtl/*.vhdl) $(wildcard rtl/cpu/*.vhd) $(wildcard rtl/soc/*.vhd)
 TBS_SRC = $(wildcard ips/uart/tbs/*.vhd) $(wildcard tbs/vhdl/*.vhdl)
-VTB_SRC = $(wildcard tbs/verilog/*.v)
+VTB_SRC = $(wildcard tbs/verilog/*.v) $(wildcard tbs/verilog/tests/*.v)
 RTL_PLAIN = $(filter-out rtl/soc/sram_dp.vhd,$(RTL_SRC))
 
 ifeq ($(filter boot verilog release area syn-check clean,$(MAKECMDGOALS)),)
@@ -143,13 +143,14 @@ run-verilog: VLOG_MACRO = true
 $(VSIM_VVP): $(VLOG_OUT) $(VTB_SRC) | $(VSIM_DIR)
 	@iverilog -g2005 -o $@ $^
 
+VSIM_TEST = $(if $(filter 1,$(DBG)),dbg)$(if $(filter 1,$(TRAP)),trap)
 VSIM_LOAD = $(if $(filter 1,$(BOOT_RAM0)),ram0,$(if $(filter 1,$(UART_LOAD)),ram1))
 
 $(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)
 	@cat $(PROGRAM) /dev/zero | head -c 32768 | od -An -v -tx1 -w1 | sh scripts/write_if_changed.sh $@
 
 run-verilog: $(VSIM_VVP) $(VSIM_HEX) | $(WAVESDIR)
-	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) $(if $(filter 1,$(DBG)),+dbg) $(if $(filter 1,$(TRAP)),+trap) $(if $(VSIM_LOAD),+load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)))
+	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) $(if $(VSIM_TEST),+test=$(VSIM_TEST)) $(if $(VSIM_LOAD),+load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)))
 
 AREA_GENERICS = -gQPE_IF_COP=$(COP) -gRAM0_EN=$(RAM0_EN) -gRAM1_EN=$(call on1,$(RAM1)) -gRAM1_MACRO=false
 AREA_YS = "ghdl --workdir=$(RTL_DIR) $(AREA_GENERICS) leaf_soc" \
