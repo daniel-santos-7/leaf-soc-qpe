@@ -19,6 +19,7 @@ module leaf_soc_tb;
     localparam WORDS         = 2048;
     localparam [31:0] DBG_ID = 32'h4C454146;
     localparam [31:0] NOP    = 32'h00000003;
+    localparam [OUT_BITS-1:0] DAC_EXT = 10'b0100100011;
 
     wire clk;
     wire rst_n;
@@ -48,6 +49,7 @@ module leaf_soc_tb;
     reg [31:0] dbg_data;
     reg [31:0] dbg_stat;
     reg [63:0] dbg_early;
+    reg [8*256:1] samples_file;
 
     leaf_soc uut (
         .clk     (clk),
@@ -73,7 +75,7 @@ module leaf_soc_tb;
         .gpio_i  (gpio_i),
         .gpio_o  (gpio_o),
         .gpio_oe (gpio_oe),
-        .dac_dat (10'b0100100011)
+        .dac_dat (DAC_EXT)
     );
 
     reg [7:0]     image [0:16*WORDS-1];
@@ -124,6 +126,13 @@ module leaf_soc_tb;
     boot_host #(.BAUD_PERIOD(BAUD_PERIOD), .IMAGE_BYTES(16*WORDS)) boot (
         .rx (tx),
         .tx (rx)
+    );
+
+    dac_model #(.BITS(OUT_BITS)) dac (
+        .dac_clk (dac_clk),
+        .sig_i   (sig_i),
+        .sig_q   (sig_q),
+        .active  (active)
     );
 
     clock_reset #(.CLK_PERIOD(CLK_PERIOD)) clock (
@@ -216,9 +225,12 @@ module leaf_soc_tb;
         dbg_test = $test$plusargs("dbg");
         if (!$value$plusargs("cycles=%d", run_cycles))
             run_cycles = 500000;
+        if ($value$plusargs("samples=%s", samples_file))
+            dac.log(samples_file);
         $display("leaf_soc_tb: start");
         clock.reset(3);
         clock.wait_cycles(516);
+        dac.check(DAC_EXT);
         if (load == "ram1") begin
             $display("leaf_soc_tb: uploading %0d bytes into RAM1", size);
             boot.send_program(image_file, size, RAM_LOAD_CMD, RAM_JUMP_CMD);
@@ -233,7 +245,9 @@ module leaf_soc_tb;
             dbg_check;
         $display("leaf_soc_tb: program started, running %0d cycles", run_cycles);
         clock.wait_cycles(run_cycles);
+        dac.close;
         $display("");
+        dac.summary;
         $display("leaf_soc_tb: end at %0d ns", $time);
         $finish;
     end
