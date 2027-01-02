@@ -54,6 +54,9 @@ RTL_SRC = $(wildcard ips/cpu/rtl/*.vhdl) $(wildcard ips/uart/rtl/*.vhd) $(wildca
           $(wildcard ips/gpio/rtl/*.vhd) $(wildcard ips/spi/rtl/*.vhdl) $(wildcard rtl/cpu/*.vhd) $(wildcard rtl/soc/*.vhd)
 TBS_SRC = $(wildcard ips/uart/tbs/*.vhd) $(wildcard tbs/vhdl/*.vhdl)
 VTB_SRC = $(wildcard tbs/verilog/*.v)
+TECH_DIR = tech
+TECH_SRC = $(TECH_DIR)/sram_dp.v $(TECH_DIR)/ram.v
+TECH_INC = $(TECH_DIR)/ram1_preload.vh
 RTL_PLAIN = $(filter-out rtl/soc/sram_dp.vhd,$(RTL_SRC))
 
 ifeq ($(filter boot verilog release area syn-check clean,$(MAKECMDGOALS)),)
@@ -62,6 +65,11 @@ $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
 endif
 ifeq ($(RAM1_MACRO)$(BOOT_RAM0),0)
 $(error RAM1_MACRO=0 has no preload, add BOOT_RAM0=1)
+endif
+ifneq ($(filter run-verilog,$(MAKECMDGOALS)),)
+ifneq ($(words $(wildcard $(TECH_SRC) $(TECH_INC))),3)
+$(error run-verilog needs the SRAM cell model in $(TECH_DIR)/: $(notdir $(TECH_SRC) $(TECH_INC)))
+endif
 endif
 ifeq ($(DBG)$(TRAP),11)
 $(error DBG and TRAP are separate tests, pick one)
@@ -145,8 +153,8 @@ release: $(REL_PKG)
 
 run-verilog: VLOG_MACRO = true
 
-$(VSIM_VVP): $(VLOG_OUT) $(VTB_SRC) | $(VSIM_DIR)
-	@iverilog -g2005 -s $(VSIM_TOP) -o $@ $^
+$(VSIM_VVP): $(VLOG_OUT) $(VTB_SRC) $(TECH_SRC) $(TECH_INC) | $(VSIM_DIR)
+	@iverilog -g2005 -DUNIT_DELAY -I $(TECH_DIR) -s $(VSIM_TOP) -o $@ $(filter %.v,$^)
 
 
 $(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)

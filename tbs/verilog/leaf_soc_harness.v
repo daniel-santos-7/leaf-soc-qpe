@@ -160,14 +160,7 @@ module leaf_soc_harness;
             $readmemh(file, image);
             flash_load(file);
             for (n = 0; n < WORDS; n = n + 1) begin
-                uut.ram1_gen_soc_ram1.\macro_gen_macros[0]_macro_lo .mem[n] = {image[4*n+1], image[4*n]};
-                uut.ram1_gen_soc_ram1.\macro_gen_macros[0]_macro_hi .mem[n] = {image[4*n+3], image[4*n+2]};
-                uut.ram1_gen_soc_ram1.\macro_gen_macros[1]_macro_lo .mem[n] = {image[4*(WORDS+n)+1], image[4*(WORDS+n)]};
-                uut.ram1_gen_soc_ram1.\macro_gen_macros[1]_macro_hi .mem[n] = {image[4*(WORDS+n)+3], image[4*(WORDS+n)+2]};
-                uut.ram1_gen_soc_ram1.\macro_gen_macros[2]_macro_lo .mem[n] = {image[4*(2*WORDS+n)+1], image[4*(2*WORDS+n)]};
-                uut.ram1_gen_soc_ram1.\macro_gen_macros[2]_macro_hi .mem[n] = {image[4*(2*WORDS+n)+3], image[4*(2*WORDS+n)+2]};
-                uut.ram1_gen_soc_ram1.\macro_gen_macros[3]_macro_lo .mem[n] = {image[4*(3*WORDS+n)+1], image[4*(3*WORDS+n)]};
-                uut.ram1_gen_soc_ram1.\macro_gen_macros[3]_macro_hi .mem[n] = {image[4*(3*WORDS+n)+3], image[4*(3*WORDS+n)+2]};
+`include "ram1_preload.vh"
             end
         end
     endtask

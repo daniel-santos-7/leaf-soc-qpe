@@ -26,11 +26,10 @@ module trap_tb;
         if (!$value$plusargs("cycles=%d", run_cycles))
             run_cycles = 500000;
 
-        soc.preload(image_file);
-
         $display("trap_tb: start");
         soc.reset(3);
         soc.wait_cycles(516);
+        soc.preload(image_file);
         soc.jump_ram1;
         for (k = 1; k <= 2; k = k + 1) begin
             for (t = TRAP_CHARS; t >= 1; t = t - 1)

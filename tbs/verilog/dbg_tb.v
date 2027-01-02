@@ -34,11 +34,10 @@ module dbg_tb;
         if (!$value$plusargs("cycles=%d", run_cycles))
             run_cycles = 500000;
 
-        soc.preload(image_file);
-
         $display("dbg_tb: start");
         soc.reset(3);
         soc.wait_cycles(516);
+        soc.preload(image_file);
         soc.jump_ram1;
         soc.wait_cycles(4);
         soc.dbg_id(dbg_data);

@@ -20,11 +20,10 @@ module preload_tb;
         if (!$value$plusargs("cycles=%d", run_cycles))
             run_cycles = 500000;
 
-        soc.preload(image_file);
-
         $display("preload_tb: start");
         soc.reset(3);
         soc.wait_cycles(516);
+        soc.preload(image_file);
         soc.jump_ram1;
         $display("preload_tb: program started, running %0d cycles", run_cycles);
         soc.wait_cycles(run_cycles);
