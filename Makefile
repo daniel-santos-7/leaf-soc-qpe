@@ -17,8 +17,7 @@ DBG        ?=
 ROLE       ?=
 COLL       ?=
 TRAP       ?=
-BOOT_RAM0  ?=
-UART_LOAD  ?=
+LOAD       ?= preload
 RAM0       ?=
 RAM1       ?=
 RAM1_MACRO ?=
@@ -30,7 +29,7 @@ off0 = $(if $(filter 0,$(1)),false,true)
 COP           = $(if $(filter MMIO,$(QPE_IF)),false,true)
 RAM0_EN       = $(call off0,$(RAM0))
 RAM1_EN       = $(call off0,$(RAM1))
-RAM_INIT_FILE = $(if $(filter 1,$(BOOT_RAM0)),,$(PROGRAM))
+RAM_INIT_FILE = $(if $(filter preload,$(LOAD)),$(PROGRAM))
 PROGRAM_NAME  = $(basename $(notdir $(PROGRAM)))
 
 GHDL      = ghdl
@@ -53,7 +52,6 @@ VERSION   = $(shell git describe --tags --always --dirty)
 REL_VLOG  = $(WORKDIR)/release/leaf_soc.v
 REL_PKG   = $(DISTDIR)/leaf-soc-qpe-$(VERSION).tar.gz
 VSIM_DIR  = $(WORKDIR)/vsim
-VSIM_LOAD = $(if $(filter 1,$(BOOT_RAM0)),ram0,$(if $(filter 1,$(UART_LOAD)),ram1,preload))
 VSIM_TOP  = $(if $(filter 1,$(DBG)),dbg_tb,$(if $(filter 1,$(TRAP)),trap_tb,leaf_soc_tb))
 VSIM_VVP  = $(VSIM_DIR)/$(VSIM_TOP).vvp
 VSIM_HEX  = $(VSIM_DIR)/program.hex
@@ -70,11 +68,14 @@ TECH_INC = $(TECH_DIR)/ram1_preload.vh
 RTL_PLAIN = $(filter-out rtl/soc/sram_dp.vhd,$(RTL_SRC))
 
 ifeq ($(filter test-list boot verilog release area syn-check clean,$(MAKECMDGOALS)),)
-ifeq ($(RAM1)$(BOOT_RAM0),0)
-$(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
+ifeq ($(filter preload ram1 ram0,$(LOAD)),)
+$(error LOAD=$(LOAD): use preload, ram1 or ram0)
 endif
-ifeq ($(RAM1_MACRO)$(BOOT_RAM0),0)
-$(error RAM1_MACRO=0 has no preload, add BOOT_RAM0=1)
+ifeq ($(RAM1)$(filter-out ram0,$(LOAD)),0$(LOAD))
+$(error RAM1=0 leaves only RAM0, use LOAD=ram0)
+endif
+ifeq ($(RAM1_MACRO)$(LOAD),0preload)
+$(error RAM1_MACRO=0 has no preload, use LOAD=ram1 or LOAD=ram0)
 endif
 ifneq ($(filter run-verilog,$(MAKECMDGOALS)),)
 ifneq ($(words $(wildcard $(TECH_SRC) $(TECH_INC))),3)
@@ -85,8 +86,8 @@ ifeq ($(DBG)$(TRAP),11)
 $(error DBG and TRAP are separate tests, pick one)
 endif
 ifeq ($(RAM0),0)
-ifneq ($(filter 1,$(BOOT_RAM0) $(DBG) $(ROLE) $(COLL)),)
-$(error RAM0=0: BOOT_RAM0, DBG, ROLE and COLL need RAM0)
+ifneq ($(filter ram0 1,$(LOAD) $(DBG) $(ROLE) $(COLL)),)
+$(error RAM0=0: LOAD=ram0, DBG, ROLE and COLL need RAM0)
 endif
 endif
 endif
@@ -114,7 +115,7 @@ TB_GENERICS = -gPROGRAM=$(PROGRAM) -gRUN_CYCLES=$(RUN_CYCLES) -gQPE_IF_COP=$(COP
               $(if $(filter 1,$(SAMPLES)),-gSAMPLES_FILE=$(WAVESDIR)/$(PROGRAM_NAME).csv) \
               -gDBG_TEST=$(call on1,$(DBG)) -gROLE_TEST=$(call on1,$(ROLE)) \
               -gCOLL_TEST=$(call on1,$(COLL)) -gTRAP_TEST=$(call on1,$(TRAP)) \
-              -gBOOT_RAM0=$(call on1,$(BOOT_RAM0)) -gRAM0_EN=$(RAM0_EN) -gRAM1_EN=$(RAM1_EN) \
+              -gBOOT_RAM0=$(if $(filter ram0,$(LOAD)),true,false) -gRAM0_EN=$(RAM0_EN) -gRAM1_EN=$(RAM1_EN) \
               -gRAM1_MACRO=$(call off0,$(RAM1_MACRO)) $(if $(EXPECT),'-gEXPECT=$(EXPECT)')
 
 $(WORKDIR)/.import: $(RTL_SRC) $(TBS_SRC) | $(WORKDIR)
@@ -171,7 +172,7 @@ $(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)
 	@cat $(PROGRAM) /dev/zero | head -c 32768 | od -An -v -tx1 -w1 | sh scripts/write_if_changed.sh $@
 
 run-verilog: $(VSIM_VVP) $(VSIM_HEX) | $(WAVESDIR)
-	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) +load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)) $(if $(EXPECT_FILE),+expect=$(EXPECT_FILE))
+	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) +load=$(LOAD) +size=$$(stat -c %s $(PROGRAM)) $(if $(EXPECT_FILE),+expect=$(EXPECT_FILE))
 
 test-list:
 	@for d in $(TEST_DIR)/*/; do n=$$(basename $$d); printf '%-8s %s\n' $$n "$$(sed -e '/^PROGRAM/d' -e 's/ *= */=/' $$d/test.mk | tr '\n' ' ')$$(test -f $$d/expect.txt && echo '+ expect.txt')"; done
