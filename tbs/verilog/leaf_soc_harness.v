@@ -144,12 +144,8 @@ module leaf_soc_harness;
         dbg_mosi = 1'b0;
         uart_tail   = 0;
         expect_seen = 1'b0;
+        expect_text = 0;
         expect_mask = 0;
-        if (!$value$plusargs("expect=%s", expect_text))
-            expect_text = 0;
-        for (expect_i = 0; expect_i < 256; expect_i = expect_i + 1)
-            if (expect_text[8*expect_i+1 +: 8] != 8'h00)
-                expect_mask[8*expect_i+1 +: 8] = 8'hff;
         forever #(CLK_PERIOD/2) clk = ~clk;
     end
 
@@ -167,8 +163,14 @@ module leaf_soc_harness;
         end
     endtask
 
-    task run(input integer cycles);
+    task run(input integer cycles, input [8*256:1] text);
         begin
+            expect_text = text;
+            expect_mask = 0;
+            expect_seen = 1'b0;
+            for (expect_i = 0; expect_i < 256; expect_i = expect_i + 1)
+                if (text[8*expect_i+1 +: 8] != 8'h00)
+                    expect_mask[8*expect_i+1 +: 8] = 8'hff;
             for (expect_i = 0; expect_i < cycles && !expect_seen; expect_i = expect_i + 1)
                 @(posedge clk);
             if (expect_mask != 0) begin
@@ -477,7 +479,11 @@ module leaf_soc_harness;
         dac_cycle        = 0;
         dac_in_reset     = 0;
         dac_out_reset    = 0;
-        if ($value$plusargs("samples=%s", dac_file)) begin
+    end
+
+    task dac_record(input [8*256:1] file);
+        begin
+            dac_file = file;
             dac_fd = $fopen(dac_file, "w");
             if (dac_fd == 0) begin
                 $display("harness: DAC: cannot open %0s", dac_file);
@@ -486,7 +492,7 @@ module leaf_soc_harness;
             $fdisplay(dac_fd, "cycle,sig_i,sig_q");
             $fflush(dac_fd);
         end
-    end
+    endtask
 
     always @(sig_i or sig_q or active) begin
         if (dac_chk && $time - dac_last_capture < DAC_HOLD) begin
