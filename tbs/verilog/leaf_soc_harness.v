@@ -38,6 +38,8 @@ module leaf_soc_harness;
     localparam [1:0] FLASH_DATA   = 2'd2;
     localparam [1:0] FLASH_IGNORE = 2'd3;
 
+    localparam EXPECT_MAX = 32;
+
     localparam DAC_SETUP  = 4;
     localparam DAC_HOLD   = 4;
     localparam DAC_SETTLE = 16;
@@ -73,11 +75,16 @@ module leaf_soc_harness;
     integer   uart_r;
     integer   uart_s;
 
+    reg [8*256:1] expect_lines [0:EXPECT_MAX-1];
+    reg [8*256:1] expect_line;
     reg [8*256:1] expect_text;
     reg [8*256:1] expect_mask;
     reg [8*256:1] uart_tail;
-    reg           expect_seen;
+    integer       expect_count;
+    integer       expect_idx;
+    integer       expect_fd;
     integer       expect_i;
+    integer       expect_b;
 
     reg [7:0] boot_crc;
 
@@ -142,10 +149,11 @@ module leaf_soc_harness;
         dbg_sclk = 1'b0;
         dbg_cs_n = 1'b1;
         dbg_mosi = 1'b0;
-        uart_tail   = 0;
-        expect_seen = 1'b0;
-        expect_text = 0;
-        expect_mask = 0;
+        uart_tail    = 0;
+        expect_count = 0;
+        expect_idx   = 0;
+        expect_text  = 0;
+        expect_mask  = 0;
         forever #(CLK_PERIOD/2) clk = ~clk;
     end
 
@@ -163,21 +171,56 @@ module leaf_soc_harness;
         end
     endtask
 
-    task run(input integer cycles, input [8*256:1] text);
+    task expect_select;
         begin
-            expect_text = text;
+            expect_text = expect_lines[expect_idx];
             expect_mask = 0;
-            expect_seen = 1'b0;
-            for (expect_i = 0; expect_i < 256; expect_i = expect_i + 1)
-                if (text[8*expect_i+1 +: 8] != 8'h00)
-                    expect_mask[8*expect_i+1 +: 8] = 8'hff;
-            for (expect_i = 0; expect_i < cycles && !expect_seen; expect_i = expect_i + 1)
+            for (expect_b = 0; expect_b < 256; expect_b = expect_b + 1)
+                if (expect_text[8*expect_b+1 +: 8] != 8'h00)
+                    expect_mask[8*expect_b+1 +: 8] = 8'hff;
+        end
+    endtask
+
+    task expect_load(input [8*256:1] file);
+        begin
+            expect_fd = $fopen(file, "r");
+            if (expect_fd == 0)
+                $fatal(1, "harness: cannot open %0s", file);
+            while (!$feof(expect_fd)) begin
+                expect_line = 0;
+                if ($fgets(expect_line, expect_fd) != 0) begin
+                    while (expect_line[8:1] == 8'h0a || expect_line[8:1] == 8'h0d)
+                        expect_line = expect_line >> 8;
+                    if (expect_line != 0) begin
+                        if (expect_count == EXPECT_MAX)
+                            $fatal(1, "harness: %0s has more than %0d lines", file, EXPECT_MAX);
+                        expect_lines[expect_count] = expect_line;
+                        expect_count = expect_count + 1;
+                    end
+                end
+            end
+            $fclose(expect_fd);
+            if (expect_count == 0)
+                $fatal(1, "harness: %0s has no line", file);
+        end
+    endtask
+
+    task run(input integer cycles, input [8*256:1] file);
+        begin
+            expect_count = 0;
+            expect_idx   = 0;
+            uart_tail    = 0;
+            if (file != "") begin
+                expect_load(file);
+                expect_select;
+            end
+            for (expect_i = 0; expect_i < cycles && !(expect_count > 0 && expect_idx == expect_count); expect_i = expect_i + 1)
                 @(posedge clk);
-            if (expect_mask != 0) begin
+            if (expect_count > 0) begin
                 $display("");
-                if (!expect_seen)
-                    $fatal(1, "harness: FAIL: no '%0s' within %0d cycles", expect_text, cycles);
-                $display("harness: PASS: found '%0s'", expect_text);
+                if (expect_idx < expect_count)
+                    $fatal(1, "harness: FAIL: no '%0s' (line %0d of %0s) within %0d cycles", expect_lines[expect_idx], expect_idx + 1, file, cycles);
+                $display("harness: PASS: found the %0d lines of %0s", expect_count, file);
             end
         end
     endtask
@@ -207,8 +250,12 @@ module leaf_soc_harness;
             $fflush;
         end
         uart_tail = {uart_tail[8*255:1], uart_data};
-        if (expect_mask != 0 && (uart_tail & expect_mask) == expect_text)
-            expect_seen = 1'b1;
+        if (expect_idx < expect_count && (uart_tail & expect_mask) == expect_text) begin
+            expect_idx = expect_idx + 1;
+            uart_tail  = 0;
+            if (expect_idx < expect_count)
+                expect_select;
+        end
         -> uart_received;
     end
 

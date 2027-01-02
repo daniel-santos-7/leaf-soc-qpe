@@ -1,0 +1,1 @@
+GPIO irq count=1

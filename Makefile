@@ -1,9 +1,12 @@
 TEST_DIR   = tbs/tests
-TEST_FILE  = $(TEST_DIR)/$(T).mk
+TEST_FILE  = $(TEST_DIR)/$(T)/test.mk
 
 ifneq ($(T),)
 include $(TEST_FILE)
 endif
+
+EXPECT_FILE ?= $(if $(T),$(wildcard $(TEST_DIR)/$(T)/expect.txt))
+EXPECT      ?= $(if $(EXPECT_FILE),$(shell grep -v '^$$' $(EXPECT_FILE) | tail -n 1))
 
 PROGRAM    ?= sw/asm/hello-world/hello-world.bin
 RUN_CYCLES ?= 500000
@@ -168,10 +171,10 @@ $(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)
 	@cat $(PROGRAM) /dev/zero | head -c 32768 | od -An -v -tx1 -w1 | sh scripts/write_if_changed.sh $@
 
 run-verilog: $(VSIM_VVP) $(VSIM_HEX) | $(WAVESDIR)
-	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) +load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)) $(if $(EXPECT),'+expect=$(EXPECT)')
+	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) +load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)) $(if $(EXPECT_FILE),+expect=$(EXPECT_FILE))
 
 test-list:
-	@for f in $(TEST_DIR)/*.mk; do printf '%-8s %s\n' $$(basename $$f .mk) "$$(sed -e '/^PROGRAM/d' -e 's/ *= */=/' $$f | tr '\n' ' ')"; done
+	@for d in $(TEST_DIR)/*/; do n=$$(basename $$d); printf '%-8s %s\n' $$n "$$(sed -e '/^PROGRAM/d' -e 's/ *= */=/' $$d/test.mk | tr '\n' ' ')$$(test -f $$d/expect.txt && echo '+ expect.txt')"; done
 
 AREA_GENERICS = -gQPE_IF_COP=$(COP) -gRAM0_EN=$(RAM0_EN) -gRAM1_EN=$(call on1,$(RAM1)) -gRAM1_MACRO=false
 AREA_YS = "ghdl --workdir=$(RTL_DIR) $(AREA_GENERICS) leaf_soc" \

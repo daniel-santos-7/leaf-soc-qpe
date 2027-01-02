@@ -11,7 +11,7 @@ module leaf_soc_tb;
 
     reg [8*256:1] image_file;
     reg [8*256:1] samples_file;
-    reg [8*256:1] expect_text;
+    reg [8*256:1] expect_file;
     reg [8*8:1]   load;
     integer       size;
     integer       run_cycles;
@@ -29,8 +29,8 @@ module leaf_soc_tb;
             run_cycles = 500000;
         if (!$value$plusargs("samples=%s", samples_file))
             samples_file = "";
-        if (!$value$plusargs("expect=%s", expect_text))
-            expect_text = "";
+        if (!$value$plusargs("expect=%s", expect_file))
+            expect_file = "";
 
         $display("leaf_soc_tb: start");
         soc.reset(3);
@@ -50,7 +50,7 @@ module leaf_soc_tb;
                 soc.upload_ram1(image_file, size);
         end
         $display("leaf_soc_tb: program started, running %0d cycles", run_cycles);
-        soc.run(run_cycles, expect_text);
+        soc.run(run_cycles, expect_file);
         $display("");
         $display("leaf_soc_tb: end at %0d ns", $time);
         $finish;
