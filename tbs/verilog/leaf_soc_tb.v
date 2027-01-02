@@ -1,7 +1,7 @@
 // ----------------------------------------------------------------------
 // Leaf project
 // developed by: Daniel Santos
-// module: Verilog testbench of the converted SoC: clock, boot, debug, flash, DAC and preload routines, and the tests
+// module: Verilog testbench of the converted SoC: clock, boot, debug and preload routines, and the tests
 // 2026
 // ----------------------------------------------------------------------
 
@@ -33,16 +33,9 @@ module leaf_soc_tb;
     localparam [31:0] DBG_ID        = 32'h4C454146;
 
     localparam       FLASH_BITS   = 19;
-    localparam [1:0] FLASH_CMD    = 2'd0;
-    localparam [1:0] FLASH_ADDR   = 2'd1;
-    localparam [1:0] FLASH_DATA   = 2'd2;
-    localparam [1:0] FLASH_IGNORE = 2'd3;
 
     localparam EXPECT_MAX = 32;
 
-    localparam DAC_SETUP  = 4;
-    localparam DAC_HOLD   = 4;
-    localparam DAC_SETTLE = 16;
 
     reg  clk;
     reg  rst_n;
@@ -53,6 +46,7 @@ module leaf_soc_tb;
     wire [OUT_BITS-1:0] sig_q;
     wire active;
     wire dac_clk;
+    wire [OUT_BITS-1:0] dac_dat;
 
     wire sclk_o, sclk_oe, cs_n_o, cs_n_oe, mosi_o, mosi_oe, miso_o, miso_oe;
     reg  dbg_sclk;
@@ -63,6 +57,8 @@ module leaf_soc_tb;
     wire pad_mosi   = mosi_oe ? mosi_o : dbg_mosi;
     wire flash_cs_n = cs_n_oe ? cs_n_o : 1'b1;
     wire pad_miso;
+    wire flash_miso;
+    wire flash_miso_oe;
 
     wire [7:0] gpio_o, gpio_oe;
     wire [7:0] gpio_i = (gpio_o & gpio_oe) | (GPIO_EXT & ~gpio_oe);
@@ -86,35 +82,31 @@ module leaf_soc_tb;
 
     integer   dbg_b;
 
-    reg [7:0]            flash_mem [0:2**FLASH_BITS-1];
-    reg [1:0]            flash_state;
-    reg [4:0]            flash_bit_cnt;
-    reg [6:0]            flash_cmd_reg;
-    reg [22:0]           flash_addr_reg;
-    reg [FLASH_BITS-1:0] flash_base;
-    reg [2:0]            flash_out_bit;
-    reg [FLASH_BITS-1:0] flash_out_byte;
-    reg                  flash_out_en;
-    reg                  flash_out_val;
-    reg [7:0]            flash_value;
-    integer              flash_fd;
-    integer              flash_i;
 
-    reg [8*256:1] dac_file;
-    time          dac_last_change;
-    time          dac_last_capture;
-    integer       dac_fd;
-    integer       dac_cycle;
-    integer       dac_in_reset;
-    integer       dac_out_reset;
-    wire          dac_chk = dac_out_reset >= DAC_SETTLE;
 
     uart_model #(.BAUD_PERIOD(BAUD_PERIOD)) uart (
         .tx (tx),
         .rx (rx)
     );
 
-    assign pad_miso = miso_oe ? miso_o : (flash_out_en ? flash_out_val : 1'b0);
+    dac_model #(.OUT_BITS(OUT_BITS), .REST(DAC_EXT)) dac (
+        .rst_n   (rst_n),
+        .dac_clk (dac_clk),
+        .sig_i   (sig_i),
+        .sig_q   (sig_q),
+        .active  (active),
+        .dac_dat (dac_dat)
+    );
+
+    flash_model #(.BITS(FLASH_BITS)) flash (
+        .sclk    (pad_sclk),
+        .cs_n    (flash_cs_n),
+        .mosi    (pad_mosi),
+        .miso    (flash_miso),
+        .miso_oe (flash_miso_oe)
+    );
+
+    assign pad_miso = miso_oe ? miso_o : (flash_miso_oe ? flash_miso : 1'b0);
 
     leaf_soc uut (
         .clk     (clk),
@@ -140,7 +132,7 @@ module leaf_soc_tb;
         .gpio_i  (gpio_i),
         .gpio_o  (gpio_o),
         .gpio_oe (gpio_oe),
-        .dac_dat (DAC_EXT)
+        .dac_dat (dac_dat)
     );
 
     initial begin
@@ -230,7 +222,7 @@ module leaf_soc_tb;
             for (n = 0; n < RAM1_BYTES; n = n + 1)
                 image[n] = 8'h00;
             $readmemh(file, image);
-            flash_load(file);
+            flash.load(file);
             for (n = 0; n < WORDS; n = n + 1) begin
 `include "ram1_preload.vh"
             end
@@ -389,125 +381,6 @@ module leaf_soc_tb;
         end
     endtask
 
-    always @(posedge pad_sclk or posedge flash_cs_n) begin
-        if (flash_cs_n) begin
-            flash_state   <= FLASH_CMD;
-            flash_bit_cnt <= 0;
-        end else begin
-            case (flash_state)
-                FLASH_CMD: begin
-                    flash_cmd_reg <= {flash_cmd_reg[5:0], pad_mosi};
-                    if (flash_bit_cnt == 7) begin
-                        flash_bit_cnt <= 0;
-                        flash_state   <= ({flash_cmd_reg, pad_mosi} == 8'h03) ? FLASH_ADDR : FLASH_IGNORE;
-                    end else begin
-                        flash_bit_cnt <= flash_bit_cnt + 1;
-                    end
-                end
-                FLASH_ADDR: begin
-                    flash_addr_reg <= {flash_addr_reg[21:0], pad_mosi};
-                    if (flash_bit_cnt == 23) begin
-                        flash_base  <= {flash_addr_reg[FLASH_BITS-2:0], pad_mosi};
-                        flash_state <= FLASH_DATA;
-                    end else begin
-                        flash_bit_cnt <= flash_bit_cnt + 1;
-                    end
-                end
-                default: ;
-            endcase
-        end
-    end
-
-    always @(negedge pad_sclk or posedge flash_cs_n) begin
-        if (flash_cs_n) begin
-            flash_out_en   <= 1'b0;
-            flash_out_bit  <= 0;
-            flash_out_byte <= 0;
-        end else if (flash_state == FLASH_DATA) begin
-            flash_out_en   <= 1'b1;
-            flash_out_val  <= flash_mem[flash_base + flash_out_byte][7 - flash_out_bit];
-            flash_out_bit  <= flash_out_bit + 1;
-            if (flash_out_bit == 7)
-                flash_out_byte <= flash_out_byte + 1;
-        end
-    end
-
-    task flash_load(input [8*256:1] file);
-        begin
-            for (flash_i = 0; flash_i < 2**FLASH_BITS; flash_i = flash_i + 1)
-                flash_mem[flash_i] = 8'h00;
-            flash_fd = $fopen(file, "r");
-            flash_i  = 0;
-            while ($fscanf(flash_fd, "%h", flash_value) == 1) begin
-                flash_mem[flash_i] = flash_value;
-                flash_i            = flash_i + 1;
-            end
-            $fclose(flash_fd);
-        end
-    endtask
-
-    initial begin
-        dac_last_change  = 0;
-        dac_last_capture = 0;
-        dac_fd           = 0;
-        dac_cycle        = 0;
-        dac_in_reset     = 0;
-        dac_out_reset    = 0;
-    end
-
-    task dac_record(input [8*256:1] file);
-        begin
-            dac_file = file;
-            dac_fd = $fopen(dac_file, "w");
-            if (dac_fd == 0) begin
-                $display("leaf_soc_tb: DAC: cannot open %0s", dac_file);
-                $fatal(1);
-            end
-            $fdisplay(dac_fd, "cycle,sig_i,sig_q");
-            $fflush(dac_fd);
-        end
-    endtask
-
-    always @(sig_i or sig_q or active) begin
-        if (dac_chk && $time - dac_last_capture < DAC_HOLD) begin
-            $display("");
-            $display("leaf_soc_tb: DAC: sig_i/sig_q/active changed %0t after the dac_clk capture edge", $time - dac_last_capture);
-            $fatal(1);
-        end
-        dac_last_change = $time;
-    end
-
-    always @(posedge dac_clk) begin
-        if (rst_n !== 1'b1) begin
-            dac_in_reset  = dac_in_reset + 1;
-            dac_out_reset = 0;
-            if (dac_in_reset > 2 && (active !== 1'b0 || sig_i !== {OUT_BITS{1'b0}} || sig_q !== {OUT_BITS{1'b0}})) begin
-                $display("");
-                $display("leaf_soc_tb: DAC: sig_i/sig_q/active = %h/%h/%b, not 0 during reset", sig_i, sig_q, active);
-                $fatal(1);
-            end
-        end else begin
-            dac_in_reset  = 0;
-            dac_out_reset = dac_out_reset + 1;
-        end
-        if (dac_chk && $time - dac_last_change < DAC_SETUP) begin
-            $display("");
-            $display("leaf_soc_tb: DAC: sig_i/sig_q/active changed %0t before the dac_clk capture edge", $time - dac_last_change);
-            $fatal(1);
-        end
-        if (dac_chk && !active && (sig_i !== DAC_EXT || sig_q !== DAC_EXT)) begin
-            $display("");
-            $display("leaf_soc_tb: DAC: sig_i/sig_q = %h/%h, not the rest value %h, while the pulse generator is idle", sig_i, sig_q, DAC_EXT);
-            $fatal(1);
-        end
-        if (active === 1'b1 && dac_fd != 0) begin
-            $fdisplay(dac_fd, "%0d,%0d,%0d", dac_cycle, $signed(sig_i), $signed(sig_q));
-            $fflush(dac_fd);
-        end
-        dac_last_capture = $time;
-        dac_cycle        = dac_cycle + 1;
-    end
-
     localparam       TRAP_CHARS   = 29;
     localparam [8*TRAP_CHARS:1] TRAP_LINE = "! 00000001 10000000 10000000\n";
     localparam       TRAP_TIMEOUT = 1000000;
@@ -633,14 +506,14 @@ module leaf_soc_tb;
         $display("leaf_soc_tb: start");
         reset(3);
         if (samples_file != "")
-            dac_record(samples_file);
+            dac.record(samples_file);
         wait_cycles(516);
         if (load == "preload") begin
             preload(image_file);
             jump_ram1;
         end
         else begin
-            flash_load(image_file);
+            flash.load(image_file);
             $display("leaf_soc_tb: uploading %0d bytes into %0s", size, load);
             if (load == "ram0")
                 upload_ram0(image_file, size);
