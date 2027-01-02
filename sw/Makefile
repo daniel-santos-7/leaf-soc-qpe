@@ -1,12 +1,31 @@
-COREMARK_DIR  = coremark
-COREMARK_BIN  = sw/$(COREMARK_DIR)/coremark.bin
-CORE_DEBUG   ?= 1
-SW_ITERATIONS ?= 1000
-LOG_DIR       = logs
-LOG_FILE      = $(LOG_DIR)/coremark-$(shell date +%Y%m%d-%H%M%S).log
-LOG_LATEST    = $(LOG_DIR)/coremark-latest.log
+ROOT_DIR       = ..
+SW_DIR         = sw
+UTILS_DIR      = utils
 
-.PHONY: all coremark run run-quick clean upload monitor
+COREMARK_DIR   = coremark
+COREMARK_BIN   = $(SW_DIR)/$(COREMARK_DIR)/coremark.bin
+CORE_DEBUG    ?= 1
+SW_ITERATIONS ?= 1000
+QUICK_CYCLES   = 75000000
+
+LOG_DIR        = logs
+LOG_FILE       = $(LOG_DIR)/coremark-$(shell date +%Y%m%d-%H%M%S).log
+LOG_LATEST     = $(LOG_DIR)/coremark-latest.log
+
+BOOT_DIR       = boot
+BOOT_BIN       = $(BOOT_DIR)/boot.bin
+BOOT_PKG       = $(BOOT_DIR)/boot_pkg.vhd
+BOOT_PY        = $(UTILS_DIR)/boot.py
+ROM_SIZE       = 512
+
+LOAD_BIN_PY    = $(UTILS_DIR)/load_bin.py
+BIN           ?= ./c/hello-world/hello-world.bin
+PORT          ?= /dev/ttyUSB0
+BAUD          ?= 115200
+
+.DELETE_ON_ERROR:
+
+.PHONY: all coremark run run-quick boot upload monitor clean
 
 all: coremark run
 
@@ -15,29 +34,31 @@ coremark:
 
 run: coremark
 	@mkdir -p $(LOG_DIR)
-	$(MAKE) -C .. run PROGRAM=$(COREMARK_BIN) 2>&1 | tee $(LOG_FILE)
+	$(MAKE) -C $(ROOT_DIR) run PROGRAM=$(COREMARK_BIN) 2>&1 | tee $(LOG_FILE)
 	@ln -sf $(notdir $(LOG_FILE)) $(LOG_LATEST)
 	@echo "Log saved: $(LOG_FILE)"
 
-.PHONY: run-quick
 run-quick: coremark
 	@mkdir -p $(LOG_DIR)
-	$(MAKE) -C .. run PROGRAM=$(COREMARK_BIN) RUN_CYCLES=75000000 2>&1 | tee $(LOG_FILE)
+	$(MAKE) -C $(ROOT_DIR) run PROGRAM=$(COREMARK_BIN) RUN_CYCLES=$(QUICK_CYCLES) 2>&1 | tee $(LOG_FILE)
 	@ln -sf $(notdir $(LOG_FILE)) $(LOG_LATEST)
 	@echo "Log saved: $(LOG_FILE) (quick mode)"
 
-clean:
-	$(MAKE) -C $(COREMARK_DIR) clean
-	rm -rf $(LOG_DIR)
+boot:
+	$(MAKE) -C $(BOOT_DIR)
+	$(MAKE) $(BOOT_PKG)
 
-BIN    ?= ./c/hello-world/hello-world.bin
-PORT   ?= /dev/ttyUSB0
-BAUD   ?= 115200
+$(BOOT_PKG): $(BOOT_PY) $(BOOT_BIN)
+	python3 $(BOOT_PY) $(BOOT_BIN) $(ROM_SIZE) > $@
 
-.PHONY: upload
 upload: $(BIN)
-	python3 utils/load_bin.py $(PORT) $(BIN) $(BAUD)
+	python3 $(LOAD_BIN_PY) $(PORT) $(BIN) $(BAUD)
 
-.PHONY: monitor
 monitor:
 	python3 -m serial.tools.miniterm $(PORT) $(BAUD) --eol LF
+
+clean:
+	$(MAKE) -C $(COREMARK_DIR) clean
+	$(MAKE) -C $(BOOT_DIR) clean
+	rm -f $(BOOT_PKG)
+	rm -rf $(LOG_DIR)

@@ -6,9 +6,11 @@ RISCV_OBJCOPY = $(RISCV_PREFIX)-objcopy
 MARCH = rv32i
 MABI  = ilp32
 
-STARTUP  ?= ../common/crt0.S
-SYSCALLS ?= ../common/syscalls.c
-LDSCRIPT ?= ../common/soc.ld
+COMMON_DIR ?= ../common
+
+STARTUP  ?= $(COMMON_DIR)/crt0.S
+SYSCALLS ?= $(COMMON_DIR)/syscalls.c
+LDSCRIPT ?= $(COMMON_DIR)/soc.ld
 APP_EXE  ?= out
 APP_SRC  ?= $(wildcard ./*.c) $(wildcard ./*.cpp) $(wildcard ./*.s) $(wildcard ./*.S) $(STARTUP) $(SYSCALLS)
 

@@ -130,7 +130,7 @@ Every slave accepts a request on every cycle, with no gating on its pending `ACK
 
 ## Boot ROM
 
-The boot ROM runs the bootloader in [`sw/asm/boot`](../sw/asm/boot/README.md), which documents the protocol in full. It takes one command byte at a time on the UART and answers `NAK` to anything else:
+The boot ROM runs the bootloader in [`sw/boot`](../sw/boot/README.md), which documents the protocol in full. It takes one command byte at a time on the UART and answers `NAK` to anything else:
 
 | Command | Code | Action |
 |---------|------|--------|

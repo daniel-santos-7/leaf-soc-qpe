@@ -6,7 +6,9 @@ RISCV_OBJCOPY = $(RISCV_PREFIX)-objcopy
 MARCH = rv32i
 MABI  = ilp32
 
-LDSCRIPT ?= ../common/soc.ld
+COMMON_DIR ?= ../common
+
+LDSCRIPT ?= $(COMMON_DIR)/soc.ld
 APP_EXE  ?= out
 APP_SRC  ?= $(wildcard ./*.s) $(wildcard ./*.S)
 
