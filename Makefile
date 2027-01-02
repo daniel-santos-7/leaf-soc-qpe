@@ -52,7 +52,7 @@ VERSION   = $(shell git describe --tags --always --dirty)
 REL_VLOG  = $(WORKDIR)/release/leaf_soc.v
 REL_PKG   = $(DISTDIR)/leaf-soc-qpe-$(VERSION).tar.gz
 VSIM_DIR  = $(WORKDIR)/vsim
-VSIM_TOP  = $(if $(filter 1,$(DBG)),dbg_tb,$(if $(filter 1,$(TRAP)),trap_tb,leaf_soc_tb))
+VSIM_TOP  = leaf_soc_tb
 VSIM_VVP  = $(VSIM_DIR)/$(VSIM_TOP).vvp
 VSIM_HEX  = $(VSIM_DIR)/program.hex
 AREA_DIR  = $(WORKDIR)/area
@@ -172,7 +172,7 @@ $(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)
 	@cat $(PROGRAM) /dev/zero | head -c 32768 | od -An -v -tx1 -w1 | sh scripts/write_if_changed.sh $@
 
 run-verilog: $(VSIM_VVP) $(VSIM_HEX) | $(WAVESDIR)
-	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) +load=$(LOAD) +size=$$(stat -c %s $(PROGRAM)) $(if $(EXPECT_FILE),+expect=$(EXPECT_FILE))
+	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) +load=$(LOAD) +size=$$(stat -c %s $(PROGRAM)) $(if $(EXPECT_FILE),+expect=$(EXPECT_FILE)) $(if $(filter 1,$(DBG)),+dbg) $(if $(filter 1,$(TRAP)),+trap)
 
 test-list:
 	@for d in $(TEST_DIR)/*/; do n=$$(basename $$d); printf '%-8s %s\n' $$n "$$(sed -e '/^PROGRAM/d' -e 's/ *= */=/' $$d/test.mk | tr '\n' ' ')$$(test -f $$d/expect.txt && echo '+ expect.txt')"; done
