@@ -82,6 +82,18 @@ To build and simulate the project, ensure the following tools are installed:
    gtkwave waves/hello-world.ghw
    ```
 
+### Tests
+
+Each file in `tbs/tests/` describes one test: the Makefile variables it needs (`PROGRAM`, `RUN_CYCLES`, `DBG`, `UART_LOAD`, ...) and `EXPECT`, a text that the simulation output must contain. The variables also say how the program reaches memory: preloaded into RAM1 by default, uploaded over the UART into RAM1 with `UART_LOAD = 1` (`run-verilog` only) or into RAM0 with `BOOT_RAM0 = 1`. Build the test's program first.
+
+```bash
+make test-list                  # each test and its EXPECT
+make test T=xip                 # make run with tbs/tests/xip.mk
+make test-verilog T=trap        # make run-verilog with tbs/tests/trap.mk
+```
+
+The output is kept in `work/<test>.log`, and the target ends with `PASS <test>` or fails with `FAIL <test>`. A variable on the command line overrides the file, as in `make test T=ram RUN_CYCLES=8000000`.
+
 ### Makefile Variables
 
 | Variable | Default | Description |
@@ -114,6 +126,7 @@ make boot                                                 # rebuild the boot ROM
 make verilog                                              # Verilog netlist in dist/leaf_soc.v
 make release                                              # versioned package: netlist, sources, manifest
 make run-verilog PROGRAM=...                              # dist/leaf_soc.v with RAM1 on macros, in Icarus
+make test T=<name>                                        # one test from tbs/tests (test-verilog in Icarus)
 make area                                                 # per-module area estimate (needs Yosys with the GHDL plugin)
 make syn-check                                            # Yosys structural check of leaf_soc in both QPE_IF modes
 ```
@@ -129,7 +142,7 @@ ghdl -a $(cat files.f) && ghdl --synth --out=verilog -gQPE_IF_COP=false -gRAM1_E
 
 The package holds no technology file. With `RAM1_MACRO=true`, each of the eight RAM1 macros is an `sram_dp` black box (`rtl/soc/sram_dp.vhd` has its ports); the integrator supplies `sram_dp` for the target memory in the back-end flow.
 
-`make run-verilog` converts the SoC with RAM1 on macros and simulates `dist/leaf_soc.v` in Icarus Verilog with `tbs/verilog/` and the SRAM cell model. The cell model is under NDA and not in the repository: `tech/` (gitignored) must hold `sram_dp.v`, which maps the `sram_dp` black box onto the cell, `ram.v`, the cell, and `ram1_preload.vh`, the body of the preload loop that copies `PROGRAM` into the eight cells; without them `make run-verilog` stops. `leaf_soc_harness.v` instantiates the SoC and holds every testbench routine: the clock and reset, a UART that prints what the SoC sends, the host side of the boot ROM protocol and of the debug bridge, a flash that answers the Read command (`03h`) and holds a copy of `PROGRAM`, the preload of `PROGRAM` into the eight macros after reset, and a DAC that captures `sig_i`/`sig_q` on `dac_clk`, checks that they are 0 during reset, their setup and hold, and the `dac_dat` value while the generator is idle, and with `SAMPLES=1` writes the same CSV as `make run`. Each testbench is a top module that instantiates only the harness, and the Makefile compiles the one asked for: `preload_tb.v` (default) preloads `PROGRAM`, sends `RAM1_JUMP_CMD` and runs; `upload_tb.v` (`UART_LOAD=1` or `BOOT_RAM0=1`) uploads `PROGRAM` through the boot ROM into RAM1 or RAM0 instead; `dbg_tb.v` (`DBG=1`) and `trap_tb.v` (`TRAP=1`) preload and start `PROGRAM`, then run the debug bridge and the boot ROM trap handler checks. It takes `PROGRAM`, `RUN_CYCLES`, `QPE_IF`, `UART_LOAD`, `BOOT_RAM0`, `DBG`, `TRAP` and `SAMPLES`.
+`make run-verilog` converts the SoC with RAM1 on macros and simulates `dist/leaf_soc.v` in Icarus Verilog with `tbs/verilog/` and the SRAM cell model. The cell model is under NDA and not in the repository: `tech/` (gitignored) must hold `sram_dp.v`, which maps the `sram_dp` black box onto the cell, `ram.v`, the cell, and `ram1_preload.vh`, the body of the preload loop that copies `PROGRAM` into the eight cells; without them `make run-verilog` stops. `leaf_soc_harness.v` instantiates the SoC and holds every testbench routine: the clock and reset, a UART that prints what the SoC sends, the host side of the boot ROM protocol and of the debug bridge, a flash that answers the Read command (`03h`) and holds a copy of `PROGRAM`, the preload of `PROGRAM` into the eight macros after reset, and a DAC that captures `sig_i`/`sig_q` on `dac_clk`, checks that they are 0 during reset, their setup and hold, and the `dac_dat` value while the generator is idle, and with `SAMPLES=1` writes the same CSV as `make run`. Each testbench is a top module that instantiates only the harness, and the Makefile compiles the one asked for: `leaf_soc_tb.v` (default) loads `PROGRAM` and runs it, preloading RAM1 and sending `RAM1_JUMP_CMD`, or with `UART_LOAD=1` or `BOOT_RAM0=1` uploading it through the boot ROM into RAM1 or RAM0; `dbg_tb.v` (`DBG=1`) and `trap_tb.v` (`TRAP=1`) preload and start `PROGRAM`, then run the debug bridge and the boot ROM trap handler checks. It takes `PROGRAM`, `RUN_CYCLES`, `QPE_IF`, `UART_LOAD`, `BOOT_RAM0`, `DBG`, `TRAP` and `SAMPLES`.
 
 `make area` synthesises the SoC with Yosys down to generic gates and reports transistors and flip-flops per module, to compare blocks (not a cell-library area). It takes `QPE_IF`, `RAM0`, `RAM1` and `AREA_DEPTH` (default 3); RAM1 is left out unless `RAM1=1`, and is then flip-flops.
 

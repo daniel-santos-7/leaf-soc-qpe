@@ -1,3 +1,11 @@
+TEST_DIR   = tbs/tests
+TEST_FILE  = $(TEST_DIR)/$(T).mk
+TEST_LOG   = $(WORKDIR)/$(T).log
+
+ifneq ($(T),)
+include $(TEST_FILE)
+endif
+
 PROGRAM    ?= sw/asm/hello-world/hello-world.bin
 RUN_CYCLES ?= 500000
 QPE_IF     ?= COP
@@ -43,8 +51,8 @@ VERSION   = $(shell git describe --tags --always --dirty)
 REL_VLOG  = $(WORKDIR)/release/leaf_soc.v
 REL_PKG   = $(DISTDIR)/leaf-soc-qpe-$(VERSION).tar.gz
 VSIM_DIR  = $(WORKDIR)/vsim
-VSIM_LOAD = $(if $(filter 1,$(BOOT_RAM0)),ram0,$(if $(filter 1,$(UART_LOAD)),ram1))
-VSIM_TOP  = $(if $(filter 1,$(DBG)),dbg_tb,$(if $(filter 1,$(TRAP)),trap_tb,$(if $(VSIM_LOAD),upload_tb,preload_tb)))
+VSIM_LOAD = $(if $(filter 1,$(BOOT_RAM0)),ram0,$(if $(filter 1,$(UART_LOAD)),ram1,preload))
+VSIM_TOP  = $(if $(filter 1,$(DBG)),dbg_tb,$(if $(filter 1,$(TRAP)),trap_tb,leaf_soc_tb))
 VSIM_VVP  = $(VSIM_DIR)/$(VSIM_TOP).vvp
 VSIM_HEX  = $(VSIM_DIR)/program.hex
 AREA_DIR  = $(WORKDIR)/area
@@ -59,7 +67,7 @@ TECH_SRC = $(TECH_DIR)/sram_dp.v $(TECH_DIR)/ram.v
 TECH_INC = $(TECH_DIR)/ram1_preload.vh
 RTL_PLAIN = $(filter-out rtl/soc/sram_dp.vhd,$(RTL_SRC))
 
-ifeq ($(filter boot verilog release area syn-check clean,$(MAKECMDGOALS)),)
+ifeq ($(filter test-list boot verilog release area syn-check clean,$(MAKECMDGOALS)),)
 ifeq ($(RAM1)$(BOOT_RAM0),0)
 $(error RAM1=0 leaves no RAM to preload, add BOOT_RAM0=1)
 endif
@@ -81,7 +89,7 @@ endif
 endif
 endif
 
-.PHONY: run run-verilog boot verilog release area syn-check clean
+.PHONY: run run-verilog test test-verilog test-list boot verilog release area syn-check clean
 
 $(WORKDIR) $(WAVESDIR) $(DISTDIR) $(AREA_DIR) $(SYNC_DIR) $(VSIM_DIR):
 	@mkdir -p $@
@@ -161,7 +169,15 @@ $(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)
 	@cat $(PROGRAM) /dev/zero | head -c 32768 | od -An -v -tx1 -w1 | sh scripts/write_if_changed.sh $@
 
 run-verilog: $(VSIM_VVP) $(VSIM_HEX) | $(WAVESDIR)
-	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) $(if $(VSIM_LOAD),+load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)))
+	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) +load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM))
+
+test test-verilog: | $(WORKDIR)
+	@test -n "$(T)" || { echo "pick a test: make $@ T=<name>"; exit 1; }
+	@$(MAKE) -s $(patsubst test%,run%,$@) T=$(T) | tee $(TEST_LOG)
+	@grep -qF "$(EXPECT)" $(TEST_LOG) && echo "PASS $(T)" || { echo "FAIL $(T): no '$(EXPECT)'"; exit 1; }
+
+test-list:
+	@for f in $(TEST_DIR)/*.mk; do printf '%-8s %s\n' $$(basename $$f .mk) "$$(sed -n 's/^EXPECT *= *//p' $$f)"; done
 
 AREA_GENERICS = -gQPE_IF_COP=$(COP) -gRAM0_EN=$(RAM0_EN) -gRAM1_EN=$(call on1,$(RAM1)) -gRAM1_MACRO=false
 AREA_YS = "ghdl --workdir=$(RTL_DIR) $(AREA_GENERICS) leaf_soc" \
