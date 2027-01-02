@@ -1,6 +1,5 @@
 TEST_DIR   = tbs/tests
 TEST_FILE  = $(TEST_DIR)/$(T).mk
-TEST_LOG   = $(WORKDIR)/$(T).log
 
 ifneq ($(T),)
 include $(TEST_FILE)
@@ -89,7 +88,7 @@ endif
 endif
 endif
 
-.PHONY: run run-verilog test test-verilog test-list boot verilog release area syn-check clean
+.PHONY: run run-verilog test-list boot verilog release area syn-check clean
 
 $(WORKDIR) $(WAVESDIR) $(DISTDIR) $(AREA_DIR) $(SYNC_DIR) $(VSIM_DIR):
 	@mkdir -p $@
@@ -113,7 +112,7 @@ TB_GENERICS = -gPROGRAM=$(PROGRAM) -gRUN_CYCLES=$(RUN_CYCLES) -gQPE_IF_COP=$(COP
               -gDBG_TEST=$(call on1,$(DBG)) -gROLE_TEST=$(call on1,$(ROLE)) \
               -gCOLL_TEST=$(call on1,$(COLL)) -gTRAP_TEST=$(call on1,$(TRAP)) \
               -gBOOT_RAM0=$(call on1,$(BOOT_RAM0)) -gRAM0_EN=$(RAM0_EN) -gRAM1_EN=$(RAM1_EN) \
-              -gRAM1_MACRO=$(call off0,$(RAM1_MACRO))
+              -gRAM1_MACRO=$(call off0,$(RAM1_MACRO)) $(if $(EXPECT),'-gEXPECT=$(EXPECT)')
 
 $(WORKDIR)/.import: $(RTL_SRC) $(TBS_SRC) | $(WORKDIR)
 	@$(GHDL) -i $(GHDLFLAGS) $(RTL_SRC) $(TBS_SRC)
@@ -169,15 +168,10 @@ $(VSIM_HEX): $(PROGRAM) scripts/write_if_changed.sh FORCE | $(VSIM_DIR)
 	@cat $(PROGRAM) /dev/zero | head -c 32768 | od -An -v -tx1 -w1 | sh scripts/write_if_changed.sh $@
 
 run-verilog: $(VSIM_VVP) $(VSIM_HEX) | $(WAVESDIR)
-	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) +load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM))
-
-test test-verilog: | $(WORKDIR)
-	@test -n "$(T)" || { echo "pick a test: make $@ T=<name>"; exit 1; }
-	@$(MAKE) -s $(patsubst test%,run%,$@) T=$(T) | tee $(TEST_LOG)
-	@grep -qF "$(EXPECT)" $(TEST_LOG) && echo "PASS $(T)" || { echo "FAIL $(T): no '$(EXPECT)'"; exit 1; }
+	@vvp -n $(VSIM_VVP) +image=$(VSIM_HEX) +cycles=$(RUN_CYCLES) $(if $(filter 1,$(SAMPLES)),+samples=$(WAVESDIR)/$(PROGRAM_NAME).csv) +load=$(VSIM_LOAD) +size=$$(stat -c %s $(PROGRAM)) $(if $(EXPECT),'+expect=$(EXPECT)')
 
 test-list:
-	@for f in $(TEST_DIR)/*.mk; do printf '%-8s %s\n' $$(basename $$f .mk) "$$(sed -n 's/^EXPECT *= *//p' $$f)"; done
+	@for f in $(TEST_DIR)/*.mk; do printf '%-8s %s\n' $$(basename $$f .mk) "$$(sed -e '/^PROGRAM/d' -e 's/ *= */=/' $$f | tr '\n' ' ')"; done
 
 AREA_GENERICS = -gQPE_IF_COP=$(COP) -gRAM0_EN=$(RAM0_EN) -gRAM1_EN=$(call on1,$(RAM1)) -gRAM1_MACRO=false
 AREA_YS = "ghdl --workdir=$(RTL_DIR) $(AREA_GENERICS) leaf_soc" \

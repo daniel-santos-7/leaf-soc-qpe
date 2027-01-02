@@ -14,7 +14,6 @@ module trap_tb;
     localparam       TRAP_TIMEOUT = 1000000;
 
     reg [8*256:1] image_file;
-    integer       run_cycles;
     integer       t;
     integer       k;
 
@@ -23,8 +22,6 @@ module trap_tb;
     initial begin
         if (!$value$plusargs("image=%s", image_file))
             image_file = "";
-        if (!$value$plusargs("cycles=%d", run_cycles))
-            run_cycles = 500000;
 
         $display("trap_tb: start");
         soc.reset(3);
@@ -39,9 +36,6 @@ module trap_tb;
         end
         $display("");
         $display("trap_tb: TRAP ok");
-        $display("trap_tb: program started, running %0d cycles", run_cycles);
-        soc.wait_cycles(run_cycles);
-        $display("");
         $display("trap_tb: end at %0d ns", $time);
         $finish;
     end

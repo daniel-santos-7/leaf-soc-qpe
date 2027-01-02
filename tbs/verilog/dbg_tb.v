@@ -18,21 +18,18 @@ module dbg_tb;
             if (!ok) begin
                 $display("");
                 $display("dbg_tb: DBG: %0s", msg);
-                $finish;
+                $fatal(1);
             end
         end
     endtask
 
     reg [8*256:1] image_file;
-    integer       run_cycles;
 
     leaf_soc_harness soc ();
 
     initial begin
         if (!$value$plusargs("image=%s", image_file))
             image_file = "";
-        if (!$value$plusargs("cycles=%d", run_cycles))
-            run_cycles = 500000;
 
         $display("dbg_tb: start");
         soc.reset(3);
@@ -103,9 +100,6 @@ module dbg_tb;
 
         $display("");
         $display("dbg_tb: DBG ok");
-        $display("dbg_tb: program started, running %0d cycles", run_cycles);
-        soc.wait_cycles(run_cycles);
-        $display("");
         $display("dbg_tb: end at %0d ns", $time);
         $finish;
     end

@@ -42,7 +42,7 @@ module leaf_soc_tb;
                 soc.upload_ram1(image_file, size);
         end
         $display("leaf_soc_tb: program started, running %0d cycles", run_cycles);
-        soc.wait_cycles(run_cycles);
+        soc.run(run_cycles);
         $display("");
         $display("leaf_soc_tb: end at %0d ns", $time);
         $finish;

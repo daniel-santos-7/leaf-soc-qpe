@@ -11,6 +11,7 @@ entity leaf_soc_tb is
         PROGRAM        : string;
         SKIP_UART_LOAD : boolean := false;
         RUN_CYCLES     : natural := 500000;
+        EXPECT         : string := "";
         SAMPLES_FILE   : string := "";
         QPE_IF_COP     : boolean := true;
         DBG_TEST       : boolean := false;
@@ -37,6 +38,8 @@ architecture tb of leaf_soc_tb is
     signal dac_clk : std_logic;
 
     signal uart_data : std_logic_vector(7 downto 0);
+    signal expect_seen : std_logic := '0';
+    constant CHECK_TEST : boolean := DBG_TEST or ROLE_TEST or COLL_TEST or TRAP_TEST;
 
     signal sclk_o  : std_logic;
     signal sclk_oe : std_logic;
@@ -150,6 +153,7 @@ begin
         file out_file : char_file;
         variable rx_data : std_logic_vector(7 downto 0);
         variable char    : character;
+        variable tail    : string(1 to EXPECT'length);
     begin
         wait until rst_n = '1';
         wait until rising_edge(clk);
@@ -160,6 +164,12 @@ begin
             uart_data <= rx_data;
             char := character'val(to_integer(unsigned(rx_data)));
             write(out_file, char);
+            if EXPECT'length > 0 then
+                tail := tail(2 to tail'length) & char;
+                if tail = EXPECT then
+                    expect_seen <= '1';
+                end if;
+            end if;
         end loop;
         file_close(out_file);
         wait;
@@ -211,6 +221,7 @@ begin
         variable coll_word : std_logic_vector(31 downto 0);
         variable dbg_junk : std_logic_vector(31 downto 0);
         variable dbg_early : std_logic_vector(63 downto 0);
+        variable nl : line;
 
         procedure dbg_wait(constant n : in natural) is
         begin
@@ -450,9 +461,17 @@ begin
             report "TRAP ok: trap reported with mcause, mepc and mtval, boot ROM back in its command loop";
         end if;
 
-        for i in 0 to RUN_CYCLES-1 loop
-            wait until rising_edge(clk);
-        end loop;
+        if not CHECK_TEST then
+            for i in 0 to RUN_CYCLES-1 loop
+                wait until rising_edge(clk);
+                exit when expect_seen = '1';
+            end loop;
+            if EXPECT'length > 0 then
+                writeline(output, nl);
+                assert expect_seen = '1' report "FAIL: no '" & EXPECT & "' within RUN_CYCLES" severity failure;
+                report "PASS: found '" & EXPECT & "'";
+            end if;
+        end if;
 
         clk_en <= '0';
         wait;

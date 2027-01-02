@@ -73,6 +73,12 @@ module leaf_soc_harness;
     integer   uart_r;
     integer   uart_s;
 
+    reg [8*256:1] expect_text;
+    reg [8*256:1] expect_mask;
+    reg [8*256:1] uart_tail;
+    reg           expect_seen;
+    integer       expect_i;
+
     reg [7:0] boot_crc;
 
     integer   dbg_b;
@@ -136,6 +142,14 @@ module leaf_soc_harness;
         dbg_sclk = 1'b0;
         dbg_cs_n = 1'b1;
         dbg_mosi = 1'b0;
+        uart_tail   = 0;
+        expect_seen = 1'b0;
+        expect_mask = 0;
+        if (!$value$plusargs("expect=%s", expect_text))
+            expect_text = 0;
+        for (expect_i = 0; expect_i < 256; expect_i = expect_i + 1)
+            if (expect_text[8*expect_i+1 +: 8] != 8'h00)
+                expect_mask[8*expect_i+1 +: 8] = 8'hff;
         forever #(CLK_PERIOD/2) clk = ~clk;
     end
 
@@ -150,6 +164,19 @@ module leaf_soc_harness;
     task wait_cycles(input integer cycles);
         begin
             repeat (cycles) @(posedge clk);
+        end
+    endtask
+
+    task run(input integer cycles);
+        begin
+            for (expect_i = 0; expect_i < cycles && !expect_seen; expect_i = expect_i + 1)
+                @(posedge clk);
+            if (expect_mask != 0) begin
+                $display("");
+                if (!expect_seen)
+                    $fatal(1, "harness: FAIL: no '%0s' within %0d cycles", expect_text, cycles);
+                $display("harness: PASS: found '%0s'", expect_text);
+            end
         end
     endtask
 
@@ -177,6 +204,9 @@ module leaf_soc_harness;
             $write("%c", uart_data);
             $fflush;
         end
+        uart_tail = {uart_tail[8*255:1], uart_data};
+        if (expect_mask != 0 && (uart_tail & expect_mask) == expect_text)
+            expect_seen = 1'b1;
         -> uart_received;
     end
 
@@ -208,7 +238,7 @@ module leaf_soc_harness;
                     if (uart_data !== value) begin
                         $display("");
                         $display("harness: UART: got 0x%h, expected 0x%h", uart_data, value);
-                        $finish;
+                        $fatal(1);
                     end
                     disable expect_fork;
                 end
@@ -216,7 +246,7 @@ module leaf_soc_harness;
                     #(timeout);
                     $display("");
                     $display("harness: UART: no byte within %0d ns, expected 0x%h", timeout, value);
-                    $finish;
+                    $fatal(1);
                 end
             join
         end
@@ -235,7 +265,7 @@ module leaf_soc_harness;
                     #(timeout);
                     $display("");
                     $display("harness: UART: no 0x%h within %0d ns", value, timeout);
-                    $finish;
+                    $fatal(1);
                 end
             join
         end
@@ -451,7 +481,7 @@ module leaf_soc_harness;
             dac_fd = $fopen(dac_file, "w");
             if (dac_fd == 0) begin
                 $display("harness: DAC: cannot open %0s", dac_file);
-                $finish;
+                $fatal(1);
             end
             $fdisplay(dac_fd, "cycle,sig_i,sig_q");
             $fflush(dac_fd);
@@ -462,7 +492,7 @@ module leaf_soc_harness;
         if (dac_chk && $time - dac_last_capture < DAC_HOLD) begin
             $display("");
             $display("harness: DAC: sig_i/sig_q/active changed %0t after the dac_clk capture edge", $time - dac_last_capture);
-            $finish;
+            $fatal(1);
         end
         dac_last_change = $time;
     end
@@ -474,7 +504,7 @@ module leaf_soc_harness;
             if (dac_in_reset > 2 && (active !== 1'b0 || sig_i !== {OUT_BITS{1'b0}} || sig_q !== {OUT_BITS{1'b0}})) begin
                 $display("");
                 $display("harness: DAC: sig_i/sig_q/active = %h/%h/%b, not 0 during reset", sig_i, sig_q, active);
-                $finish;
+                $fatal(1);
             end
         end else begin
             dac_in_reset  = 0;
@@ -483,12 +513,12 @@ module leaf_soc_harness;
         if (dac_chk && $time - dac_last_change < DAC_SETUP) begin
             $display("");
             $display("harness: DAC: sig_i/sig_q/active changed %0t before the dac_clk capture edge", $time - dac_last_change);
-            $finish;
+            $fatal(1);
         end
         if (dac_chk && !active && (sig_i !== DAC_EXT || sig_q !== DAC_EXT)) begin
             $display("");
             $display("harness: DAC: sig_i/sig_q = %h/%h, not the rest value %h, while the pulse generator is idle", sig_i, sig_q, DAC_EXT);
-            $finish;
+            $fatal(1);
         end
         if (active === 1'b1 && dac_fd != 0) begin
             $fdisplay(dac_fd, "%0d,%0d,%0d", dac_cycle, $signed(sig_i), $signed(sig_q));
